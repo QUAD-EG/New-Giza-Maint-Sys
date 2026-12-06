@@ -245,7 +245,15 @@ function findClaude() {
   }
   if (process.env.USERPROFILE) cands.push(path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe'));
   if (process.env.APPDATA) cands.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
+  // Claude desktop app ships its own Claude Code: %APPDATA%\Claude\claude-code\<version>\claude.exe (newest first)
+  for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean)) {
+    const dir = path.join(base, 'Claude', 'claude-code');
+    let vers = [];
+    try { vers = fs.readdirSync(dir).sort((x, y) => y.localeCompare(x, undefined, { numeric: true })); } catch { /* not there */ }
+    for (const v of vers) cands.push(path.join(dir, v, 'claude.exe'));
+  }
   claudeBin = cands.find(isFile) || null;
+  if (!claudeBin) { claudeBin = undefined; return null; } // search again next time (user may install it)
   return claudeBin;
 }
 
@@ -256,30 +264,39 @@ const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
 const responderOf = (ch) => (ch === 'team' ? 'orchestrator' : ch);
 
+function logClaude(line) {
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    const f = path.join(DATA, 'claude.log');
+    try { if (fs.statSync(f).size > 200000) fs.renameSync(f, f + '.old'); } catch { /* none yet */ }
+    fs.appendFileSync(f, `${iso()} ${line}\n`, 'utf-8');
+  } catch { /* ignore */ }
+}
+
 function queueReply(ch) {
   const bin = findClaude(), job = jobOf(ch);
-  if (!bin) return;
+  if (!bin) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }
   if (job.running) { job.pending = true; return; }
   job.running = true; job.error = null;
   const responder = responderOf(ch);
   let done = false;
   const finish = (err) => {
     if (done) return;
+    logClaude(`${ch}: ${err ? 'ERROR ' + err : 'ok'} (bin=${bin})`);
     done = true; job.running = false; job.error = err || null;
     if (job.pending) { job.pending = false; queueReply(ch); }
   };
   try {
-    let model = 'haiku', body = '';
+    const model = 'haiku'; // chat always runs on Haiku (cheap); real work runs in /company with each agent's own model
+    let body = '';
     const raw = readText(path.join(AGENTS_DIR(), responder + '.md'));
     const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
     body = fm ? fm[2] : raw;
-    const mm = fm && /^model:\s*["']?(haiku|sonnet)\b/m.exec(fm[1]);
-    if (mm) model = mm[1];
     const prompt = `${body.trim()}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
       + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
     const args = ['-p', '--model', model, '--allowedTools', 'Read,Glob,Grep',
       '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task',
-      '--permission-mode', 'dontAsk', '--strict-mcp-config', '--max-turns', '4', '--output-format', 'text'];
+      '--permission-mode', 'dontAsk', '--strict-mcp-config', '--max-turns', '8', '--output-format', 'text'];
     const cmd = /\.cmd$/i.test(bin);
     const child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
       cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
