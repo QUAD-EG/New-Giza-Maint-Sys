@@ -1,95 +1,40 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { ST, stKey, DEPTS, LAYOUT, TUNE, CAMERA, LIGHT, homeSpot, PIPELINE } from './office-config.js';
+import { buildWorld } from './office-world.js';
+import { loadAssets, Person } from './office-people.js';
+import { Brain } from './office-brain.js';
 
-const ST = {
-  idle: ['خامل', '#9ca3af'], in_progress: ['شغال', '#3b82f6'], done: ['خلّص', '#22c55e'],
-  failed: ['فشل', '#ef4444'], needs_approval: ['محتاج موافقتك', '#f59e0b'], other: ['حالة أخرى', '#a78bfa'],
-};
-const DEPTS = [
-  ['المبيعات والاستقبال', ['intake', 'finance', 'sales', 'account-manager']],
-  ['الإدارة', ['orchestrator', 'requirements']],
-  ['التصميم والمعمارية', ['uiux', 'architecture']],
-  ['الهندسة', ['database', 'backend', 'frontend']],
-  ['الجودة والتشغيل', ['review', 'qa', 'devops', 'monitoring']],
-];
-const ROW_Z = [-7.5, -3.5, 0.5, 4.5, 8.5];
 const $ = (id) => document.getElementById(id);
 const sec = $('tab-office3d'), wrap = $('o3Wrap'), stateEl = $('o3State'), panel = $('o3Panel'), viewBtn = $('o3View');
+const V3 = (a) => new THREE.Vector3(...a);
+const VIEW3D = { pos: V3(CAMERA.view3d.pos), tgt: V3(CAMERA.view3d.tgt) }, VIEWTOP = { pos: V3(CAMERA.top.pos), tgt: V3(CAMERA.top.tgt) };
 
-let renderer, scene, camera, controls, inited = false, failed = false, running = false;
-let data = new Map(), timer = null, selected = null, top = false, anim = null, loading = false;
-const desks = new Map(), pickables = [];
-const VIEW3D = { pos: new THREE.Vector3(0, 15, 22), tgt: new THREE.Vector3(0, 0, 1) };
-const VIEWTOP = { pos: new THREE.Vector3(0, 30, 1.01), tgt: new THREE.Vector3(0, 0, 1) };
+let renderer, scene, camera, controls, world, brain, clock = new THREE.Clock();
+let inited = false, failed = false, running = false, top = false, anim = null, T = 0;
+let data = new Map(), timer = null, selected = null, loadingData = false, dataErr = false;
+let assetsState = 'idle', assetsErr = '', people = new Map(), roomPick = [], personPick = [];
+let demo = false, demoTouched = false, demoSt = new Map(), demoClock = 0, meetingOn = false, pendingMeeting = null;
 
-// legend
 $('o3Legend').innerHTML = Object.values(ST).map(([n, c]) => `<li><i style="background:${c}"></i>${n}</li>`).join('');
 
-function makeLabel(text, w = 3.2, h = 0.8, bg = 'rgba(17,24,39,.8)') {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = Math.round(512 * h / w);
-  const tex = new THREE.CanvasTexture(cv);
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  spr.scale.set(w, h, 1); spr.renderOrder = 10;
-  spr.userData.set = (t) => {
-    if (spr.userData.text === t) return;
-    spr.userData.text = t;
-    const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
-    g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, cv.width - 8, cv.height - 8, 24); g.fill();
-    g.fillStyle = '#fff'; g.font = `bold ${Math.round(cv.height * 0.42)}px Tahoma, Arial, sans-serif`;
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
-    g.fillText(t, cv.width / 2, cv.height / 2 + 2, cv.width - 30); tex.needsUpdate = true;
-  };
-  spr.userData.set(text); return spr;
-}
-const box = (w, h, d, color, x, y, z, parent, opts = {}) => {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color, ...opts }));
-  m.position.set(x, y, z); parent.add(m); return m;
-};
+// extra toolbar buttons
+const bar = viewBtn.parentElement;
+const meetBtn = Object.assign(document.createElement('button'), { id: 'o3Meet', type: 'button', textContent: 'ابدأ اجتماع تجريبي' });
+const demoBtn = Object.assign(document.createElement('button'), { id: 'o3Demo', type: 'button', textContent: 'حياة المكتب (تجريبي)' });
+demoBtn.setAttribute('aria-pressed', 'false'); viewBtn.after(meetBtn, demoBtn);
 
-function buildDesk(id, x, z) {
-  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-  box(2.4, 0.1, 1.2, 0xb08968, 0, 0.8, 0, g);
-  box(0.1, 0.75, 1.1, 0x6b7280, -1.1, 0.4, 0, g); box(0.1, 0.75, 1.1, 0x6b7280, 1.1, 0.4, 0, g);
-  box(0.9, 0.55, 0.05, 0x111827, 0, 1.3, 0.1, g, { emissive: 0x1e3a8a }); box(0.1, 0.25, 0.1, 0x374151, 0, 0.98, 0.1, g);
-  const person = new THREE.Group(); person.position.set(0, 0, -0.95); g.add(person);
-  const mat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.6, 4, 10), mat); body.position.y = 0.85;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), new THREE.MeshLambertMaterial({ color: 0xf1c27d })); head.position.y = 1.55;
-  person.add(body, head);
-  const halo = new THREE.MeshBasicMaterial({ color: 0x9ca3af, transparent: true, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 32), halo); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.03, -0.95); g.add(ring);
-  const light = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), halo); light.position.set(0, 2.0, -0.95); g.add(light);
-  const label = makeLabel(id); label.position.set(0, 2.6, -0.95); g.add(label);
-  body.userData.id = head.userData.id = id; pickables.push(body, head);
-  desks.set(id, { person, light, ring, halo, label, status: 'idle' });
+function showState(msg, retry) {
+  if (!msg) { stateEl.hidden = true; return; }
+  stateEl.hidden = false; stateEl.textContent = msg;
+  if (retry) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'حاول تاني'; b.onclick = retry; stateEl.append(b); }
 }
-
-function buildScene() {
-  scene = new THREE.Scene(); scene.background = new THREE.Color(0xe8ecf2);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8892a6, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(8, 16, 10); scene.add(sun);
-  box(26, 0.2, 26, 0xd9dee7, 0, -0.1, 0, scene);
-  box(26, 3.5, 0.3, 0xf8fafc, 0, 1.75, -13, scene); box(0.3, 3.5, 26, 0xf1f5f9, -13, 1.75, 0, scene);
-  DEPTS.forEach(([name, ids], r) => {
-    const z = ROW_Z[r]; const lb = makeLabel(name, 3.6, 0.7, 'rgba(29,78,216,.85)'); lb.position.set(-11, 0.5, z); scene.add(lb);
-    ids.forEach((id, i) => buildDesk(id, -7.5 + i * 3.6, z));
-  });
-  // manager's office corner (glass)
-  const mo = new THREE.Group(); mo.position.set(9, 0, -9); scene.add(mo);
-  box(6, 0.06, 6, 0x94a3b8, 0, 0.03, 0, mo);
-  const glass = box(6, 2.6, 6, 0x7dd3fc, 0, 1.3, 0, mo, { transparent: true, opacity: 0.25 });
-  glass.userData.office = true; pickables.push(glass);
-  box(2.2, 0.1, 1.1, 0x78350f, 0, 0.8, 0.5, mo); box(0.1, 0.75, 1, 0x57534e, -1, 0.4, 0.5, mo); box(0.1, 0.75, 1, 0x57534e, 1, 0.4, 0.5, mo);
-  const lb = makeLabel('مكتب المدير', 3.4, 0.8, 'rgba(120,53,15,.9)'); lb.position.set(0, 3.4, 0); mo.add(lb);
-  // meeting room (glass, long table) on the floor
-  const mr = new THREE.Group(); mr.position.set(9, 0, 5); scene.add(mr);
-  box(6, 0.06, 7, 0xcbd5e1, 0, 0.03, 0, mr);
-  const mg = box(6, 2.6, 7, 0x7dd3fc, 0, 1.3, 0, mr, { transparent: true, opacity: 0.25 });
-  mg.userData.meeting = true; pickables.push(mg);
-  const tb = box(1.4, 0.1, 5, 0x78350f, 0, 0.8, 0, mr); tb.userData.meeting = true; pickables.push(tb);
-  box(0.1, 0.75, 4.6, 0x57534e, 0, 0.4, 0, mr);
-  const ml = makeLabel('غرفة الاجتماعات', 3.6, 0.8, 'rgba(15,118,110,.9)'); ml.position.set(0, 3.4, 0); mr.add(ml);
-  const grid = new THREE.GridHelper(26, 26, 0xc3cad6, 0xd0d6e0); grid.position.y = 0.01; scene.add(grid);
+function refreshState() {
+  if (assetsState === 'loading') return showState('بنجهّز المكتب…');
+  if (assetsState === 'error') return showState(assetsErr || 'حصلت مشكلة وإحنا بنجهّز المكتب.', loadPeople);
+  if (!data.size && dataErr) return showState('حصلت مشكلة وإحنا بنحمّل بيانات الموظفين.', load);
+  if (!data.size && loadingData) return showState('جارٍ تحميل الموظفين…');
+  showState('');
 }
 
 function resize() {
@@ -101,30 +46,56 @@ function resize() {
 function init() {
   inited = true;
   try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
-  if (!renderer) { failed = true; stateEl.textContent = 'المتصفح أو الجهاز ده مش بيدعم WebGL، فمش هينفع نعرض المكتب 3D.'; return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  if (!renderer) { failed = true; showState('المتصفح أو الجهاز ده مش بيدعم WebGL، فمش هينفع نعرض المكتب 3D.'); return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LIGHT.pixelRatioCap));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LIGHT.exposure; renderer.outputColorSpace = THREE.SRGBColorSpace;
   wrap.prepend(renderer.domElement);
-  camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200); camera.position.copy(VIEW3D.pos);
+  scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd8e3);
+  camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.1, 250); camera.position.copy(VIEW3D.pos);
   controls = new OrbitControls(camera, renderer.domElement); controls.target.copy(VIEW3D.tgt);
-  controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2.05; controls.update();
-  buildScene(); resize(); new ResizeObserver(resize).observe(wrap);
-  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let down = null;
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: CAMERA.minDist, maxDistance: CAMERA.maxDist, maxPolarAngle: CAMERA.maxPolar });
+  window.__o3 = { camera, controls };
+  controls.update();
+  world = buildWorld(scene);
+  try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(world.envScene(), 0.04).texture; scene.environmentIntensity = LIGHT.env; } catch (e) { /* env is optional */ }
+  roomPick = world.pickables;
+  resize(); new ResizeObserver(resize).observe(wrap); setupPicking(); loadPeople();
+}
+
+async function loadPeople() {
+  assetsState = 'loading'; refreshState();
+  try {
+    const assets = await loadAssets();
+    people.forEach((p) => scene.remove(p.root)); people = new Map(); personPick = [];
+    brain = new Brain(people); let idx = 0;
+    DEPTS.forEach(([, ids]) => ids.forEach((id) => {
+      const p = new Person(id, idx++, assets, brain); p.placeAt(homeSpot(id)); scene.add(p.root); people.set(id, p); personPick.push(p.proxy);
+    }));
+    assetsState = 'ready'; applyData(true);
+    if (pendingMeeting) { brain.startMeeting(pendingMeeting); pendingMeeting = null; }
+  } catch (e) { console.error(e); assetsState = 'error'; assetsErr = 'حصلت مشكلة وإحنا بنحمّل موديلات الموظفين: ' + (e && e.message ? e.message : ''); }
+  refreshState();
+}
+
+function setupPicking() {
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), cv = renderer.domElement; let down = null;
+  const owner = (o) => { while (o) { if (o.userData && o.userData.id) return o.userData.id; o = o.parent; } return null; };
   const pick = (e) => {
-    const r = renderer.domElement.getBoundingClientRect();
-    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const r = cv.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables, false)[0]; return hit && hit.object.userData;
+    const ph = ray.intersectObjects(personPick, false)[0]; if (ph) { const id = owner(ph.object); if (id) return { id }; }
+    const rh = ray.intersectObjects(roomPick, false)[0]; return rh ? rh.object.userData : null;
   };
-  const cv = renderer.domElement;
   cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  cv.addEventListener('pointermove', (e) => { cv.style.cursor = pick(e) ? 'pointer' : 'grab'; });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons) return; cv.style.cursor = pick(e) ? 'pointer' : 'grab'; });
   cv.addEventListener('click', (e) => {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-    const u = pick(e);
-    if (!u) return closePanel();
-    if (u.office) document.querySelector('[data-tab="pricing"]').click();
+    const u = pick(e); if (!u) return closePanel();
+    if (u.id) openPanel(u.id);
+    else if (u.office) document.querySelector('[data-tab="pricing"]').click();
     else if (u.meeting) document.querySelector('[data-tab="meeting"]').click();
-    else openPanel(u.id);
+    else closePanel();
   });
 }
 
@@ -135,52 +106,74 @@ function toggleView() {
 }
 viewBtn.addEventListener('click', () => { if (camera) toggleView(); });
 
-function frame(now) {
+// ---- statuses (real or simulated) ----
+const view = (id) => { const a = data.get(id) || { id }; return demo ? { ...a, status: demoSt.get(id) || 'idle' } : a; };
+function applyData(force) {
+  if (!people.size) return;
+  const m = new Map();
+  people.forEach((p, id) => { const a = view(id); m.set(id, stKey(a.status || 'idle')); p.setTitle((data.get(id) || {}).title_ar || id); world.setScreen(id, m.get(id) === 'in_progress'); });
+  brain.setStatuses(m);
+  data.forEach((a, id) => { if (window.OfficeChat) window.OfficeChat.titles[id] = a.title_ar || id; });
+  if (selected) fillPanel(selected);
+}
+function demoInit() {
+  demoSt = new Map(); const ids = [...LAYOUT.keys()]; ids.forEach((id) => demoSt.set(id, 'idle'));
+  ids.sort(() => Math.random() - 0.5).slice(0, 4).forEach((id) => demoSt.set(id, 'in_progress'));
+}
+function demoTick() {
+  const ids = [...LAYOUT.keys()], id = ids[(Math.random() * ids.length) | 0], s = demoSt.get(id), r = Math.random();
+  if (s === 'in_progress') {
+    if (r < 0.6) { demoSt.set(id, 'done'); const n = PIPELINE[PIPELINE.indexOf(id) + 1]; if (n && demoSt.get(n) === 'idle') demoSt.set(n, 'in_progress'); }
+    else demoSt.set(id, r < 0.8 ? 'needs_approval' : 'failed');
+  } else if (s === 'idle') demoSt.set(id, 'in_progress');
+  else if (s === 'done') demoSt.set(id, r < 0.5 ? 'idle' : 'in_progress');
+  else demoSt.set(id, 'in_progress');
+  applyData();
+}
+function setDemo(on) { demo = on; if (on) { demoInit(); demoClock = 0; } demoBtn.setAttribute('aria-pressed', String(on)); demoBtn.textContent = on ? 'حياة المكتب: شغّالة' : 'حياة المكتب (تجريبي)'; applyData(); }
+demoBtn.addEventListener('click', () => { demoTouched = true; setDemo(!demo); });
+
+// ---- meetings ----
+function setMeeting(on) { meetingOn = on; meetBtn.textContent = on ? 'إنهاء الاجتماع' : 'ابدأ اجتماع تجريبي'; meetBtn.setAttribute('aria-pressed', String(on)); }
+window.office3dMeeting = (ids) => {
+  ids = Array.isArray(ids) ? ids : []; setMeeting(true);
+  if (brain) brain.startMeeting(ids); else pendingMeeting = ids;
+};
+window.office3dEndMeeting = () => { setMeeting(false); pendingMeeting = null; if (brain) brain.endMeeting(); };
+meetBtn.addEventListener('click', () => {
+  if (meetingOn) return window.office3dEndMeeting();
+  const ids = [...LAYOUT.keys()].sort(() => Math.random() - 0.5).slice(0, 5); window.office3dMeeting(ids);
+});
+
+function frame() {
   if (!running) return; requestAnimationFrame(frame);
-  const t = now / 1000;
-  desks.forEach((d) => {
-    const s = d.status, k = 0.5 + 0.5 * Math.sin(t * 4), bob = s === 'in_progress' ? Math.sin(t * 3) * 0.06 : 0;
-    d.person.position.y = bob; d.light.position.y = 2.0 + bob * 1.5;
-    d.light.scale.setScalar(s === 'needs_approval' ? 1 + 0.6 * k : 1);
-    d.halo.opacity = s === 'needs_approval' ? 0.35 + 0.65 * k : 0.9;
-  });
+  const dt = Math.min(clock.getDelta(), 0.1); T += dt;
+  if (brain) { brain.update(dt); people.forEach((p) => p.update(dt, T)); }
+  if (demo && (demoClock += dt) > TUNE.demoPeriod) { demoClock = 0; demoTick(); }
   if (anim) {
-    const f = Math.min(1, (now - anim.t0) / 700), e = f * f * (3 - 2 * f);
-    camera.position.lerpVectors(anim.p0, anim.v.pos, e); controls.target.lerpVectors(anim.t0v, anim.v.tgt, e);
-    if (f >= 1) anim = null;
+    const f = Math.min(1, (performance.now() - anim.t0) / CAMERA.animMs), e = f * f * (3 - 2 * f);
+    camera.position.lerpVectors(anim.p0, anim.v.pos, e); controls.target.lerpVectors(anim.t0v, anim.v.tgt, e); if (f >= 1) anim = null;
   }
+  const t = controls.target, B = CAMERA.bounds; t.x = Math.max(-B, Math.min(B, t.x)); t.z = Math.max(-B, Math.min(B, t.z)); t.y = Math.max(0, Math.min(3, t.y));
+  if (camera.position.y < 0.4) camera.position.y = 0.4;
   controls.update(); renderer.render(scene, camera);
 }
 
-function applyData() {
-  desks.forEach((d, id) => {
-    const a = data.get(id); if (!a) return;
-    d.status = ST[a.status] ? a.status : 'other';
-    d.halo.color.set(ST[d.status][1]); d.label.userData.set(a.title_ar || id);
-    if (window.OfficeChat) window.OfficeChat.titles[id] = a.title_ar || id;
-  });
-  if (selected) fillPanel(selected);
-}
-
 async function load() {
-  if (loading || failed) return; loading = true;
-  if (!data.size) { stateEl.hidden = false; stateEl.textContent = 'جارٍ تحميل الموظفين…'; }
+  if (loadingData || failed) return; loadingData = true;
   try {
     const r = await fetch('/api/agents', { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     const list = await r.json(); if (!Array.isArray(list)) throw new Error('bad');
-    data = new Map(list.map((a) => [a.id, a])); applyData(); stateEl.hidden = true;
-  } catch (e) {
-    if (!data.size) {
-      stateEl.hidden = false; stateEl.textContent = 'حصلت مشكلة وإحنا بنحمّل بيانات الموظفين.';
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'حاول تاني'; b.onclick = load;
-      stateEl.append(b);
-    }
-  } finally { loading = false; }
+    data = new Map(list.map((a) => [a.id, a])); dataErr = false;
+    if (!demoTouched) { const allIdle = list.every((a) => !a.status || a.status === 'idle'); if (allIdle !== demo) setDemo(allIdle); }
+    applyData();
+  } catch (e) { dataErr = true; }
+  finally { loadingData = false; refreshState(); }
 }
 
 function fillPanel(id) {
-  const a = data.get(id) || { id }, s = ST[a.status] ? a.status : (a.status ? 'other' : 'idle');
+  const a = view(id), s = stKey(a.status);
   const dash = (v) => v || '—', up = a.updated ? new Date(a.updated) : null;
   $('o3Title').textContent = a.title_ar || id;
   $('o3Status').textContent = ST[s][0]; $('o3Status').style.color = ST[s][1] === '#9ca3af' ? '#4b5563' : '';
@@ -207,8 +200,8 @@ function sync() {
   if (vis && !inited) init();
   if (vis && !failed) {
     if (selected && thread) thread.start();
-    if (!running) { running = true; resize(); requestAnimationFrame(frame); }
-    if (!timer) { load(); timer = setInterval(load, 5000); }
+    if (!running) { running = true; clock.getDelta(); resize(); requestAnimationFrame(frame); }
+    if (!timer) { load(); timer = setInterval(load, TUNE.pollMs); }
   } else {
     running = false; clearInterval(timer); timer = null;
     if (thread) thread.stop();
