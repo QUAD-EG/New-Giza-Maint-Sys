@@ -82,6 +82,8 @@ function validate(d) {
       if (typeof n !== 'string' || !n.trim() || n.length > 200) errs.push(`${p}.name_ar must be a string of 1..200 chars`);
     });
   }
+  const ic = get(d, 'internal_cost_per_day');
+  if (ic != null && !(isNum(ic) && ic >= 0)) errs.push('internal_cost_per_day must be null or a number >= 0');
   const dr = get(d, 'discount_rules');
   if (!isObj(dr)) errs.push('discount_rules must be an object');
   else {

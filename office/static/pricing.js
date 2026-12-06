@@ -73,7 +73,7 @@
   }
 
   /* ---------- render ---------- */
-  function renderAll() { renderTable('services'); renderTable('addons'); renderDiscount(); validate(); }
+  function renderAll() { renderCost(); renderTable('services'); renderTable('addons'); renderDiscount(); validate(); }
 
   function cell(sec, i, f, row) {
     var v = row[f], a = { 'data-sec': sec, 'data-i': i, 'data-f': f, 'aria-label': LBL[f] + ' - ' + (row.name_ar || row.id || 'صف ' + (i + 1)) };
@@ -140,6 +140,15 @@
     box.appendChild(add);
   }
 
+  function renderCost() {
+    var box = $('#cost'); box.textContent = '';
+    var label = 'تكلفة يوم الشغل الداخلية (' + (data.currency || 'EGP') + ')';
+    var i = el('input', { type: 'text', inputmode: 'decimal', 'data-c': 'internal_cost_per_day', 'aria-label': label });
+    i.value = data.internal_cost_per_day == null ? '' : data.internal_cost_per_day;
+    box.appendChild(el('div', { 'class': 'disc' }, [el('label', {}, [el('span', { text: label }), i])]));
+    box.appendChild(el('p', { 'class': 'hint', text: 'دي تكلفة يوم شغل واحد عليك (مرتبات + مصاريف). المالية بتضربها في عدد الأيام عشان تطلّع التكلفة والهامش في كل عرض سعر. لو فاضية، التكلفة والهامش بيطلعوا "غير معروف".' }));
+  }
+
   function renderDiscount() {
     var box = $('#discount'); box.textContent = ''; var d = data.discount_rules;
     function num(f, label) {
@@ -176,6 +185,7 @@
       if (f === 'pricing_type' && e.type === 'change') { renderTable(t.dataset.sec); }
       validate();
     } else if (t.dataset.d) { data.discount_rules[t.dataset.d] = t.value; setDirty(true); validate(); }
+    else if (t.dataset.c) { data[t.dataset.c] = t.value; setDirty(true); validate(); }
     else if (t.dataset.r) { data.discount_rules.rules_ar[+t.dataset.r] = t.value; setDirty(true); }
   }
 
@@ -203,11 +213,14 @@
           p[f] = parse(row[f]);
           if (p[f] !== null && isNaN(p[f])) bad(f, LBL[f] + ' لازم يكون رقم 0 أو أكتر أو فاضي');
         });
-        if (row.pricing_type === 'percent') { var pc = parse(row.percent); if (pc === null || isNaN(pc)) bad('percent', 'النسبة لازم تكون رقم 0 أو أكتر'); }
+        if (row.pricing_type === 'percent') { var pc = parse(row.percent); if (pc === null || isNaN(pc) || pc > 100) bad('percent', 'النسبة لازم تكون رقم من 0 لـ 100'); }
+        if (row.pricing_type === 'fixed' && p.listed_price === null) bad('listed_price', 'السعر المعلن مطلوب للخدمة بسعر ثابت');
         if (p.min_price != null && p.listed_price != null && !isNaN(p.min_price) && !isNaN(p.listed_price) && p.min_price > p.listed_price)
           bad('min_price', 'أقل سعر لازم يكون أقل من أو يساوي السعر المعلن');
       });
     });
+    var ic = parse(data.internal_cost_per_day);
+    if (ic !== null && isNaN(ic)) errs.push({ c: 'internal_cost_per_day', msg: 'تكلفة يوم الشغل لازم تكون رقم 0 أو أكتر أو فاضية' });
     var d = data.discount_rules, a = parse(d.max_discount_pct_without_approval), b = parse(d.max_total_discount_pct);
     function dbad(f, m) { errs.push({ d: f, msg: 'قواعد الخصم: ' + m }); }
     [['max_discount_pct_without_approval', a], ['max_total_discount_pct', b]].forEach(function (x) {
@@ -219,7 +232,7 @@
   function paint() {
     document.querySelectorAll('.bad').forEach(function (n) { n.classList.remove('bad'); n.removeAttribute('aria-invalid'); });
     errs.forEach(function (e) {
-      var n = e.d ? document.querySelector('[data-d="' + e.d + '"]') : document.querySelector('[data-sec="' + e.sec + '"][data-i="' + e.i + '"][data-f="' + e.f + '"]');
+      var n = e.c ? document.querySelector('[data-c="' + e.c + '"]') : e.d ? document.querySelector('[data-d="' + e.d + '"]') : document.querySelector('[data-sec="' + e.sec + '"][data-i="' + e.i + '"][data-f="' + e.f + '"]');
       if (n) { n.classList.add('bad'); n.setAttribute('aria-invalid', 'true'); }
     });
     var box = $('#errors'); box.textContent = ''; box.hidden = !errs.length;
@@ -241,6 +254,7 @@
         r.active = !!r.active;
       });
     });
+    out.internal_cost_per_day = parse(out.internal_cost_per_day);
     var d = out.discount_rules;
     d.max_discount_pct_without_approval = parse(d.max_discount_pct_without_approval);
     d.max_total_discount_pct = parse(d.max_total_discount_pct);
