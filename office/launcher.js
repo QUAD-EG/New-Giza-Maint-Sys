@@ -162,7 +162,7 @@ async function main() {
     return;
   }
   let missing = 0;
-  while (missing < 3) {
+  while (missing < 3 && !serverExited) {
     await sleep(1000);
     missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
   }

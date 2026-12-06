@@ -441,6 +441,12 @@ function handle(req, res) {
     return serveStatic(res, urlPath);
   }
 
+  if (method === 'POST' && urlPath === '/api/ping') {
+    // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
+    lastPing = Date.now(); pinged = true;
+    return send(res, 200, { ok: true });
+  }
+
   if (method === 'POST') {
     const ch = urlPath.startsWith('/api/chat/') ? urlPath.slice('/api/chat/'.length) : null;
     if (urlPath !== '/api/meetings' && !(ch !== null && channels().includes(ch))) return send(res, 404, { errors: ['not found'] });
@@ -483,3 +489,13 @@ const port = parsePort(process.argv.slice(2), process.env);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
 }).listen(port, '127.0.0.1', () => console.log(`Serving on http://127.0.0.1:${port}`));
+
+// Lifecycle: the office tab pings every few seconds. Once a tab has pinged and then goes silent
+// for 20 s (tab or window closed), the server exits. Opening the office starts it again.
+let lastPing = Date.now(), pinged = false;
+setInterval(() => {
+  if (pinged && Date.now() - lastPing > 20000) {
+    console.log('office tab closed; stopping server');
+    process.exit(0);
+  }
+}, 3000).unref();
