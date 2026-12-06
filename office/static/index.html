@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مكتب المدير</title>
+<link rel="stylesheet" href="office.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <h1>مكتب المدير</h1>
+  <nav role="tablist" aria-label="أقسام المكتب">
+    <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
+    <button role="tab" aria-selected="false" data-tab="projects">المشاريع</button>
+    <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
+    <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
+    <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
+    <button role="tab" aria-selected="false" data-tab="meeting">غرفة الاجتماعات</button>
+  </nav>
+  <button id="waitBtn" class="badge" aria-haspopup="dialog">في انتظارك <span id="waitCount">…</span></button>
+</header>
+<section id="waitPanel" class="panel" hidden role="dialog" aria-label="في انتظارك">
+  <div class="row"><strong>في انتظارك</strong><button id="waitClose" aria-label="إغلاق">إغلاق</button></div>
+  <div id="waitList" aria-live="polite"></div>
+</section>
+<main>
+  <section id="tab-pricing" role="tabpanel">
+    <div id="state" aria-live="polite"></div>
+    <div id="editor" hidden>
+      <div class="bar">
+        <button id="saveBtn" class="primary">حفظ</button>
+        <span id="dirty" class="dirty" hidden>● تعديلات غير محفوظة</span>
+        <span id="saved" class="ok" aria-live="polite"></span>
+      </div>
+      <div id="errors" class="errors" role="alert" hidden></div>
+      <h2>الخدمات</h2><div id="services"></div>
+      <h2>الإضافات</h2><div id="addons"></div>
+      <h2>قواعد الخصم</h2><div id="discount"></div>
+    </div>
+  </section>
+  <section id="tab-projects" role="tabpanel" aria-label="المشاريع" hidden>
+    <h2>طلب عميل جديد</h2>
+    <form id="pjNewForm" class="pj-card">
+      <label for="pjReq">طلب العميل (بأي لغة)</label>
+      <textarea id="pjReq" rows="4"></textarea>
+      <div class="bar"><button type="submit" class="primary">طلّع أمر التشغيل</button></div>
+    </form>
+    <div class="bar">
+      <button type="button" id="pjDaily">الروتين اليومي (تسويق وإعلانات)</button>
+      <label for="pjMonth">الشهر</label><input type="month" id="pjMonth">
+      <button type="button" id="pjReport">التقرير الشهري</button>
+    </div>
+    <div id="pjConfirm" class="confirm" role="alertdialog" aria-label="تأكيد التشغيل" hidden>
+      <span>هيطلعلك أمر تنسخه وتشغّله في Claude Code (بيستهلك توكنز من حسابك). تكمّل؟</span>
+      <button type="button" id="pjYes" class="primary">تمام، كمّل</button><button type="button" id="pjNo">إلغاء</button>
+    </div>
+    <div id="pjMsg" aria-live="polite"></div>
+    <h2>المشاريع</h2><div id="pjList" aria-live="polite"><div class="empty">جارٍ التحميل…</div></div>
+  </section>
+  <section id="tab-office3d" role="tabpanel" hidden>
+    <div class="o3-bar">
+      <button id="o3View" type="button">منظور علوي</button>
+      <ul id="o3Legend" class="o3-legend" aria-label="دليل الألوان"></ul>
+    </div>
+    <div id="o3Wrap" class="o3-wrap">
+      <div id="o3State" class="o3-state" role="status" aria-live="polite">جارٍ التحميل…</div>
+      <aside id="o3Panel" class="o3-panel" hidden aria-label="تفاصيل الموظف">
+        <div class="row"><h2 id="o3Title"></h2><button id="o3Close" type="button" aria-label="إغلاق">إغلاق</button></div>
+        <dl>
+          <dt>الحالة</dt><dd id="o3Status"></dd>
+          <dt>المشروع</dt><dd id="o3Project"></dd>
+          <dt>الملخص</dt><dd id="o3Summary"></dd>
+          <dt>سبب طلب الموافقة</dt><dd id="o3Approval"></dd>
+          <dt>آخر تحديث</dt><dd id="o3Updated"></dd>
+        </dl>
+        <h3 class="o3-h">محادثة مع الموظف</h3>
+        <div id="o3Chat" class="chat"></div>
+        <p class="chat-note">الموظف بيقرا رسايلك في أول تشغيل لـ /company وبيرد هنا</p>
+      </aside>
+    </div>
+  </section>
+  <section id="tab-org" role="tabpanel" aria-label="الهيكل التنظيمي" hidden></section>
+  <section id="tab-chat" role="tabpanel" aria-label="شات الفريق" hidden>
+    <h2>شات الفريق</h2><div id="teamChat" class="chat"></div>
+  </section>
+  <section id="tab-meeting" role="tabpanel" aria-label="غرفة الاجتماعات" hidden>
+    <h2>غرفة الاجتماعات</h2>
+    <form id="mtForm">
+      <label for="mtTitle">عنوان الاجتماع</label>
+      <input type="text" id="mtTitle">
+      <fieldset><legend>الحضور</legend><div id="mtAttendees" class="mt-atts">جارٍ التحميل…</div></fieldset>
+      <div class="bar">
+        <button type="button" id="mtStart" aria-pressed="false">ابدأ التسجيل</button>
+        <span id="mtUnsup" class="chat-err" hidden>المتصفح ده مش بيدعم التعرف على الصوت؛ اكتب المحضر بإيدك</span>
+      </div>
+      <label for="mtTranscript">المحضر</label>
+      <textarea id="mtTranscript" rows="10"></textarea>
+      <div class="bar"><button type="submit" id="mtSave" class="primary">حفظ الاجتماع</button><span id="mtMsg" aria-live="polite"></span></div>
+    </form>
+    <h2>اجتماعات سابقة</h2><div id="mtList" class="panel-list" aria-live="polite"></div>
+  </section>
+</main>
+<script src="pricing.js"></script>
+<script src="projects.js"></script>
+<script src="chat.js"></script>
+<script src="org.js"></script>
+<script src="meeting.js"></script>
+<script type="module" src="office3d.js"></script>
+</body>
+</html>
