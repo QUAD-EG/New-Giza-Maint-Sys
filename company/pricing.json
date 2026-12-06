@@ -1,0 +1,175 @@
+{
+  "currency": "EGP",
+  "updated_at": "2026-12-06T10:52:14Z",
+  "internal_cost_per_day": null,
+  "internal_cost_note_ar": "تكلفة يوم الشغل الداخلية — حطها عشان finance يحسب التكلفة والهامش",
+  "services": [
+    {
+      "id": "landing-page",
+      "name_ar": "Landing page (صفحة هبوط)",
+      "category": "web",
+      "pricing_type": "fixed",
+      "listed_price": 8000,
+      "min_price": 5000,
+      "duration_days": 5,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. صفحة واحدة، نموذج تواصل، متجاوبة مع الموبايل. المدة المعتادة: 3–5 أيام.",
+      "active": true
+    },
+    {
+      "id": "web-app-small",
+      "name_ar": "Web app صغير",
+      "category": "web",
+      "pricing_type": "fixed",
+      "listed_price": 25000,
+      "min_price": 18000,
+      "duration_days": 21,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. تسجيل دخول، 3–5 شاشات، قاعدة بيانات بسيطة. المدة المعتادة: 2–3 أسابيع.",
+      "active": true
+    },
+    {
+      "id": "web-app-medium",
+      "name_ar": "Web app متوسط",
+      "category": "web",
+      "pricing_type": "fixed",
+      "listed_price": 60000,
+      "min_price": 45000,
+      "duration_days": 56,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. أدوار صلاحيات، لوحة تحكم، تقارير، تكاملات محدودة. المدة المعتادة: 5–8 أسابيع.",
+      "active": true
+    },
+    {
+      "id": "mobile-app",
+      "name_ar": "Mobile app (موبايل)",
+      "category": "mobile",
+      "pricing_type": "fixed",
+      "listed_price": 80000,
+      "min_price": 60000,
+      "duration_days": 70,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. Android + iOS، النشر على المتاجر رسومه على العميل. المدة المعتادة: 6–10 أسابيع.",
+      "active": true
+    },
+    {
+      "id": "ecommerce-store",
+      "name_ar": "متجر إلكتروني (E-commerce)",
+      "category": "ecommerce",
+      "pricing_type": "fixed",
+      "listed_price": 40000,
+      "min_price": 30000,
+      "duration_days": 35,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. منتجات، سلة، بوابة دفع (رسومها على العميل). المدة المعتادة: 3–5 أسابيع.",
+      "active": true
+    },
+    {
+      "id": "monthly-maintenance",
+      "name_ar": "صيانة شهرية",
+      "category": "maintenance",
+      "pricing_type": "fixed",
+      "listed_price": 3000,
+      "min_price": 2000,
+      "duration_days": null,
+      "unit": "month",
+      "notes_ar": "مثال — عدّلها. إصلاح أعطال، تحديثات أمنية، مراقبة؛ ما يشملش مزايا جديدة. شهري.",
+      "active": true
+    },
+    {
+      "id": "erp-custom",
+      "name_ar": "نظام ERP / إدارة موارد مخصص",
+      "category": "other",
+      "pricing_type": "custom",
+      "listed_price": null,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "project",
+      "notes_ar": "سعر بيحدده المدير لكل صفقة",
+      "active": true
+    },
+    {
+      "id": "saas-multi-tenant",
+      "name_ar": "منصة SaaS متعددة المستخدمين",
+      "category": "web",
+      "pricing_type": "custom",
+      "listed_price": null,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "project",
+      "notes_ar": "سعر بيحدده المدير لكل صفقة",
+      "active": true
+    },
+    {
+      "id": "system-integration-api",
+      "name_ar": "تكامل أنظمة / API مع جهات خارجية",
+      "category": "other",
+      "pricing_type": "custom",
+      "listed_price": null,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "project",
+      "notes_ar": "سعر بيحدده المدير لكل صفقة",
+      "active": true
+    }
+  ],
+  "addons": [
+    {
+      "id": "change-request-after-approval",
+      "name_ar": "تعديل أو ميزة إضافية بعد الاعتماد",
+      "category": "other",
+      "pricing_type": "fixed",
+      "listed_price": 1500,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "day",
+      "notes_ar": "مثال — عدّلها. 1,500 جنيه / يوم عمل. تتسعّر قبل التنفيذ.",
+      "active": true
+    },
+    {
+      "id": "rush-delivery",
+      "name_ar": "تسليم مستعجل (أقل من نص المدة)",
+      "category": "other",
+      "pricing_type": "percent",
+      "percent": 30,
+      "listed_price": null,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. + 30% على سعر المشروع.",
+      "active": true
+    },
+    {
+      "id": "extra-language-rtl",
+      "name_ar": "دعم لغة إضافية / RTL",
+      "category": "other",
+      "pricing_type": "percent",
+      "percent": 10,
+      "listed_price": null,
+      "min_price": null,
+      "duration_days": null,
+      "unit": "project",
+      "notes_ar": "مثال — عدّلها. + 10% على سعر المشروع.",
+      "active": true
+    }
+  ],
+  "discount_rules": {
+    "max_discount_pct_without_approval": 10,
+    "max_total_discount_pct": 15,
+    "never_below_min_price": true,
+    "rules_ar": [
+      "الحد الأقصى بدون موافقة: 10% من السعر المعلن (مثال — عدّلها)، بشرط ما ينزلش تحت «أقل سعر».",
+      "خصم عميل متكرر: 5% إضافية على المشروع التاني فصاعداً (مثال — عدّلها).",
+      "خصم الدفع المقدم كامل: 3% (مثال — عدّلها).",
+      "ممنوع الجمع بين أكتر من خصمين، وإجمالي الخصم ما يزيدش عن 15% (مثال — عدّلها).",
+      "أي سعر تحت «أقل سعر» أو خصم فوق الحد ← يتحوّل لـ finance ثم موافقة المالك قبل ما يتقال للعميل.",
+      "ما يتقالش للعميل أبداً عمود «أقل سعر»؛ بيبدأ التفاوض من السعر المعلن.",
+      "أي وعد بمزايا مجانية أو مدة أقصر من المعتادة ← موافقة المالك.",
+      "كل خصم يتسجّل في sales/deals/ بسببه."
+    ]
+  },
+  "payment_terms_ar": [
+    "مثال — عدّلها: 50% مقدم عند الموافقة على عرض السعر، 50% عند التسليم (الفاتورة النهائية بموافقة المالك).",
+    "عرض السعر صالح 14 يوم."
+  ]
+}

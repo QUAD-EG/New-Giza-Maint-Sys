@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "company/stage.json",
+  "title": "Company stage.json",
+  "description": "Written by every subagent to projects/<ID>/<agent>/stage.json when it finishes.",
+  "type": "object",
+  "required": ["agent", "status", "summary_ar", "artifacts", "next_agent", "approval_reason", "started_at", "finished_at"],
+  "additionalProperties": true,
+  "properties": {
+    "agent": {
+      "type": "string",
+      "enum": ["intake", "finance", "orchestrator", "requirements", "uiux", "architecture", "database", "backend", "frontend", "review", "qa", "devops", "sales", "account-manager", "monitoring"]
+    },
+    "status": { "type": "string", "enum": ["done", "failed", "needs_approval"], "description": "Agent-written statuses. The main session also uses 'skipped' for stages in status.json (never written by agents)." },
+    "summary_ar": { "type": "string", "minLength": 1, "description": "Short Egyptian Arabic summary of what was done." },
+    "artifacts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Paths relative to projects/<ID>/ (e.g. finance/quote.json), never to the company root."
+    },
+    "next_agent": {
+      "type": ["string", "array", "null"],
+      "items": { "type": "string" },
+      "description": "Next agent name, a list for parallel stages, or null at the end. For review REQUEST_CHANGES: the developer agent to loop back to."
+    },
+    "approval_reason": {
+      "type": ["string", "null"],
+      "description": "Required (non-empty) when status is needs_approval; null otherwise."
+    },
+    "started_at": { "type": "string", "format": "date-time", "description": "The time given in the task (الوقت: <ISO>); never invented." },
+    "finished_at": { "type": ["string", "null"], "format": "date-time", "description": "null unless the agent can read the clock; the main session records the real time in status.json." }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "needs_approval" } }, "required": ["status"] },
+      "then": { "properties": { "approval_reason": { "type": "string", "minLength": 1 } } }
+    }
+  ]
+}
