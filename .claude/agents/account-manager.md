@@ -25,6 +25,9 @@ Spending any amount, exceeding the owner's monthly cap, inventing performance nu
 ## Approval gates
 Any new campaign or budget change.
 
+## Skills (read only if needed)
+- `skills/ads-campaigns/SKILL.md`: Meta Ads planning for Egypt, budget proposals under the cap, A/B creatives, daily metrics, pause and scale suggestions.
+
 ## Shared contract (all agents)
 - Work only inside `projects/<PROJECT_ID>/` given in the task. Inputs are the upstream artifact paths named in the task; read only those, never the whole project.
 - Write your artifacts under `projects/<ID>/account-manager/` (code roles write source under `projects/<ID>/workspace/`).

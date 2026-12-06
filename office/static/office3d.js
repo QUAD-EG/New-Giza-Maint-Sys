@@ -139,6 +139,15 @@ window.office3dMeeting = (ids) => {
   ids = Array.isArray(ids) ? ids : []; setMeeting(true);
   if (brain) brain.startMeeting(ids); else pendingMeeting = ids;
 };
+window.office3dGender = (id) => { const p = people.get(id); return p ? p.gender : null; };
+window.office3dMeetingSpeak = (id) => {
+  try {
+    const p = people.get(id); if (!p || !p.inMeeting) return;
+    people.forEach((q) => { if (q !== p && q.talk && q.inMeeting) { q.talk = null; q.bubble.visible = false; } });
+    people.forEach((q) => { if (q !== p && q.inMeeting && q.loc === 'meeting') q.beginTalk(null, 6, 1, 'listen'); });
+    p.beginTalk(null, 6, 0, 'solo'); if (brain) brain.meetT = 6;
+  } catch (e) { /* keep meeting playback safe */ }
+};
 window.office3dEndMeeting = () => { setMeeting(false); pendingMeeting = null; if (brain) brain.endMeeting(); };
 meetBtn.addEventListener('click', () => {
   if (meetingOn) return window.office3dEndMeeting();

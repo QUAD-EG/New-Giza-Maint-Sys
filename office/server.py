@@ -109,7 +109,33 @@ AGENT_IDS = ["intake", "finance", "orchestrator", "requirements", "uiux", "archi
              "backend", "frontend", "review", "qa", "devops", "sales", "account-manager", "monitoring"]
 
 
+def extra_agents():
+    out = {}
+    for p in sorted(glob.glob(os.path.join(ROOT, ".claude", "agents", "*.md"))):
+        aid = os.path.basename(p)[:-3]
+        if aid in AGENT_IDS or not ID_RE.match(aid):
+            continue
+        desc = None
+        try:
+            with open(p, encoding="utf-8") as f:
+                m = re.search(r"^description:\s*(.+?)\s*$", f.read(4000), re.M)
+            desc = m.group(1).strip("\"'")[:40] if m else None
+        except OSError:
+            pass
+        out[aid] = desc
+    return out
+
+
+def agent_ids():
+    return AGENT_IDS + list(extra_agents())
+
+
+def channels():
+    return agent_ids() + ["team"]
+
+
 def agents():
+    extras = extra_agents()
     titles = {}
     try:
         with open(os.path.join(ROOT, "docs", "JOB-DESCRIPTIONS.md"), encoding="utf-8") as f:
@@ -119,7 +145,7 @@ def agents():
         pass
     base = os.path.join(ROOT, "projects")
     out = []
-    for aid in AGENT_IDS:
+    for aid in agent_ids():
         best = None
         extra = {"sales": ["sales"], "account-manager": ["ads"], "finance": ["finance"]}.get(aid, [])
         cands = glob.glob(os.path.join(base, "*", aid, "stage.json")) + \
@@ -135,7 +161,7 @@ def agents():
                 continue
             if isinstance(s, dict):
                 best = (mt, p, s)
-        item = {"id": aid, "title_ar": titles.get(aid, aid), "status": "idle", "project": None,
+        item = {"id": aid, "title_ar": titles.get(aid) or extras.get(aid) or aid, "status": "idle", "project": None,
                 "summary_ar": None, "approval_reason": None, "updated": None}
         if best:
             mt, p, s = best
@@ -188,7 +214,6 @@ def projects():
 
 
 DATA =os.path.join(HERE, "data")
-CHANNELS = AGENT_IDS + ["team"]
 
 
 def now_utc():
@@ -219,7 +244,7 @@ def chat_post(ch, d):
     if not 1 <= len(text) <= 4000:
         errs.append("text must be a string of 1..4000 chars")
     frm = d.get("from", "owner")
-    if frm != "owner" and frm not in AGENT_IDS:
+    if frm != "owner" and frm not in agent_ids():
         errs.append("from must be owner or an agent id")
     if errs:
         return None, errs
@@ -237,7 +262,8 @@ def meeting_post(d):
     title, att, tr = d.get("title"), d.get("attendees"), d.get("transcript", "")
     if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200:
         errs.append("title must be a string of 1..200 chars")
-    if not isinstance(att, list) or not all(isinstance(a, str) and a in AGENT_IDS for a in att):
+    ids = agent_ids()
+    if not isinstance(att, list) or not all(isinstance(a, str) and a in ids for a in att):
         errs.append("attendees must be a list of agent ids")
     if not isinstance(tr, str) or len(tr) > 100000:
         errs.append("transcript must be a string up to 100000 chars")
@@ -258,8 +284,10 @@ def meetings():
         try:
             with open(p, encoding="utf-8") as f:
                 m = json.load(f)
-            out.append({k: m.get(k) for k in ("id", "title", "attendees", "at")})
-        except (OSError, ValueError):
+            item = {k: m.get(k) for k in ("id", "title", "attendees", "at")}
+            item["has_decisions"] = bool(m.get("decisions"))
+            out.append(item)
+        except (OSError, ValueError, AttributeError):
             continue
     return out
 
@@ -291,9 +319,20 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, projects())
         if path == "/api/meetings":
             return self.send(200, meetings())
+        if path.startswith("/api/meetings/"):
+            mid = path[len("/api/meetings/"):]
+            if not re.fullmatch(r"[0-9A-Za-z]+", mid):
+                return self.send(400, {"errors": ["invalid meeting id"]})
+            try:
+                with open(os.path.join(DATA, "meetings", mid + ".json"), encoding="utf-8") as f:
+                    return self.send(200, json.load(f))
+            except OSError:
+                return self.send(404, {"errors": ["meeting not found"]})
+            except ValueError:
+                return self.send(500, {"errors": ["meeting file is corrupt"]})
         if path.startswith("/api/chat/"):
             ch = path[len("/api/chat/"):]
-            if ch not in CHANNELS:
+            if ch not in channels():
                 return self.send(404, {"errors": ["unknown channel"]})
             return self.send(200, chat_read(ch))
         if path.startswith("/api/"):
@@ -308,7 +347,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?", 1)[0]
         ch = path[len("/api/chat/"):] if path.startswith("/api/chat/") else None
-        if path != "/api/meetings" and ch not in CHANNELS:
+        if path != "/api/meetings" and ch not in channels():
             return self.send(404, {"errors": ["not found"]})
         try:
             n = int(self.headers.get("Content-Length", ""))

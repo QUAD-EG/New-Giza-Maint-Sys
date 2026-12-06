@@ -63,7 +63,7 @@ let sharedProxy = null, sharedDot = null;
 export class Person {
   constructor(id, idx, assets, brain) {
     this.id = id; this.brain = brain; this.status = 'idle'; this.T = 0;
-    const t = this.tmpl = idx % 2 === 0 ? assets.man : assets.woman;
+    const t = this.tmpl = idx % 2 === 0 ? assets.man : assets.woman; this.gender = idx % 2 === 0 ? 'm' : 'f';
     this.root = new THREE.Group(); this.root.userData.id = id;
     this.model = SkeletonUtils.clone(t.obj); this.root.add(this.model);
     const tint = new THREE.Color(TINTS[idx % TINTS.length]);

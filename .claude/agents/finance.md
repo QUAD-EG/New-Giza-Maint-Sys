@@ -35,6 +35,9 @@ Transferring, paying, or refunding money; sending any quote or invoice; handling
 ## Approval gates
 Every quote and every invoice; any discount below the minimum price.
 
+## Skills (read only if needed)
+- `skills/finance-quotes-and-invoices/SKILL.md`: how to read pricing.json, discounts, custom price ranges, quote, invoice, cost and monthly report rules.
+
 ## Shared contract (all agents)
 - Work only inside `projects/<PROJECT_ID>/` given in the task. Inputs are the upstream artifact paths named in the task; read only those, never the whole project.
 - Write your artifacts under `projects/<ID>/finance/` (code roles write source under `projects/<ID>/workspace/`).

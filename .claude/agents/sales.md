@@ -32,6 +32,9 @@ Sending or posting anything, using passwords, spending money.
 ## Approval gates
 Every post, message, and offer.
 
+## Skills (read only if needed)
+- `skills/sales-social-and-negotiation/SKILL.md`: Egyptian Arabic social drafts, lead classes, outreach limits, negotiation inside the price book, deal logging.
+
 ## Shared contract (all agents)
 - Work only inside `projects/<PROJECT_ID>/` given in the task. Inputs are the upstream artifact paths named in the task; read only those, never the whole project.
 - Write your artifacts under `projects/<ID>/sales/` (code roles write source under `projects/<ID>/workspace/`).
