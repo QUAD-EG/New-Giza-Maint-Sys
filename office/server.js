@@ -68,7 +68,9 @@ function validate(d) {
       const pt = get(it, 'pricing_type');
       if (!['fixed', 'custom', 'percent'].includes(pt)) errs.push(`${p}.pricing_type must be fixed, custom or percent`);
       const pc = get(it, 'percent');
-      if (pt === 'percent' && !(isNum(pc) && pc >= 0)) errs.push(`${p}.percent must be a number >= 0`);
+      if (pt === 'percent' && !(isNum(pc) && pc >= 0 && pc <= 100)) errs.push(`${p}.percent must be a number 0..100`);
+      if (pt === 'fixed' && !isNum(get(it, 'listed_price'))) errs.push(`${p}.listed_price is required for fixed`);
+      if (pt === 'custom' && (get(it, 'listed_price') != null || get(it, 'min_price') != null)) errs.push(`${p}: custom services have no price (owner prices them per project)`);
       for (const f of ['listed_price', 'min_price', 'duration_days']) {
         const v = get(it, f);
         if (v != null && !(isNum(v) && v >= 0)) errs.push(`${p}.${f} must be null or number >= 0`);
@@ -77,7 +79,7 @@ function validate(d) {
       if (isNum(lp) && isNum(mp) && mp > lp) errs.push(`${p}.min_price must be <= listed_price`);
       if (typeof get(it, 'active') !== 'boolean') errs.push(`${p}.active must be boolean`);
       const n = get(it, 'name_ar');
-      if (typeof n !== 'string' || !n.trim()) errs.push(`${p}.name_ar must be a non-empty string`);
+      if (typeof n !== 'string' || !n.trim() || n.length > 200) errs.push(`${p}.name_ar must be a string of 1..200 chars`);
     });
   }
   const dr = get(d, 'discount_rules');
@@ -127,7 +129,7 @@ function extraAgents() {
     if (AGENT_IDS.includes(aid) || !ID_RE.test(aid)) continue;
     let desc = null;
     try {
-      const m = /^description:\s*(.+?)\s*$/m.exec(readText(path.join(ROOT, '.claude', 'agents', f)).slice(0, 4000));
+      const m = /^description:\s*(.+?)\s*$/m.exec(readText(path.join(AGENTS_DIR(), f)).slice(0, 4000));
       desc = m ? [...m[1].replace(/^["']+|["']+$/g, '')].slice(0, 40).join('') : null;
     } catch { /* ignore */ }
     out.set(aid, desc);
@@ -219,8 +221,9 @@ function chatPost(ch, d) {
   const raw = get(d, 'text');
   const text = typeof raw === 'string' ? raw.trim() : '';
   if (!(len(text) >= 1 && len(text) <= 4000)) errs.push('text must be a string of 1..4000 chars');
+  // Only the owner posts over HTTP; agent replies are written by the server or the /company run directly.
   const frm = has(d, 'from') ? d.from : 'owner';
-  if (frm !== 'owner' && !agentIds().includes(frm)) errs.push('from must be owner or an agent id');
+  if (frm !== 'owner') errs.push('from must be owner');
   if (errs.length) return [null, errs];
   const msg = { from: frm, text, at: iso() };
   fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
@@ -265,7 +268,7 @@ function queueReply(ch) {
   };
   try {
     let model = 'haiku', body = '';
-    const raw = readText(path.join(ROOT, '.claude', 'agents', responder + '.md'));
+    const raw = readText(path.join(AGENTS_DIR(), responder + '.md'));
     const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
     body = fm ? fm[2] : raw;
     const mm = fm && /^model:\s*["']?(haiku|sonnet)\b/m.exec(fm[1]);
@@ -273,13 +276,16 @@ function queueReply(ch) {
     const prompt = `${body.trim()}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
       + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
     const args = ['-p', '--model', model, '--allowedTools', 'Read,Glob,Grep',
-      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task', '--output-format', 'text'];
+      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task',
+      '--permission-mode', 'dontAsk', '--strict-mcp-config', '--max-turns', '4', '--output-format', 'text'];
     const cmd = /\.cmd$/i.test(bin);
     const child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
-      cmd ? ['/d', '/s', '/c', bin, ...args] : args, { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
+      { cwd: ROOT, windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', errOut = '';
-    const timer = setTimeout(() => { child.kill(); finish('timeout after 120s'); }, 120000);
-    child.stdout.on('data', (c) => { out += c; });
+    const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
+    const timer = setTimeout(() => { killTree(); finish('timeout after 120s'); }, 120000);
+    child.stdout.on('data', (c) => { if (out.length < 65536) out += c; });
     child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
     child.stdin.on('error', () => { /* ignore EPIPE */ });
     child.on('error', (e) => { clearTimeout(timer); finish(`spawn failed: ${e.message}`); });
@@ -335,7 +341,7 @@ function meetings() {
 // ---------- http ----------
 function send(res, code, body, ctype = 'application/json; charset=utf-8', extra = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf-8');
-  res.writeHead(code, { 'Content-Type': ctype, 'Content-Length': buf.length, 'Cache-Control': 'no-store', ...extra });
+  res.writeHead(code, { 'Content-Type': ctype, 'Content-Length': buf.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra });
   res.end(buf);
 }
 
@@ -373,6 +379,13 @@ function readBody(req, res, cb) {
 }
 
 function handle(req, res) {
+  // Local-only guard: block DNS rebinding (Host) and cross-site requests (Origin, Content-Type).
+  const port = req.socket.localPort;
+  const okHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  if (!okHosts.includes(String(req.headers.host || '').toLowerCase())) return send(res, 403, { errors: ['bad host'] });
+  const origin = req.headers.origin;
+  if (origin && !okHosts.map((h) => `http://${h}`).includes(String(origin).toLowerCase())) return send(res, 403, { errors: ['bad origin'] });
+  if ((req.method === 'POST' || req.method === 'PUT') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
   const qi = req.url.indexOf('?');
   const urlPath = qi < 0 ? req.url : req.url.slice(0, qi);
   const query = qi < 0 ? '' : req.url.slice(qi + 1);

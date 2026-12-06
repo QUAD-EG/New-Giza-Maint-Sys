@@ -8,8 +8,8 @@ const path = require('path');
 const http = require('http');
 const { spawn, spawnSync } = require('child_process');
 
-const PORT = process.env.PORT || 8765;
-const BASE_URL = `http://localhost:${PORT}`;
+const PORT = /^\d{2,5}$/.test(process.env.PORT || '') ? Number(process.env.PORT) : 8765;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
 const PROBE_URL = `${BASE_URL}/api/agents`;
 const PROJECT_DIR = path.join(__dirname, '..');
 const LOG_FILE = path.join(process.env.TEMP || os.tmpdir(), `quad-office-launcher-${PORT}.log`);
