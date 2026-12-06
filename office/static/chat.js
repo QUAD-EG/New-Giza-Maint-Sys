@@ -21,11 +21,12 @@
     box.textContent = '';
     var list = el('div', { 'class': 'chat-list', role: 'log', 'aria-live': 'polite', 'aria-label': 'الرسائل' });
     var err = el('div', { 'class': 'chat-err', role: 'alert' }); err.hidden = true;
+    var typing = el('div', { 'class': 'chat-typing', 'aria-live': 'polite' }); typing.hidden = true;
     var form = el('form', { 'class': 'chat-form' });
     var lb = el('label', { 'for': uid }, 'رسالتك');
     var ta = el('textarea', { id: uid, rows: '2', placeholder: 'اكتب رسالتك… (Enter للإرسال، Shift+Enter سطر جديد)' });
     var btn = el('button', { type: 'submit', 'class': 'primary' }, 'إرسال');
-    form.append(lb, ta, btn); box.append(list, err, form);
+    form.append(lb, ta, btn); box.append(list, typing, err, form);
     var timer = null, busy = false, loaded = false, lastKey = '';
 
     function render(msgs) {
@@ -47,12 +48,26 @@
       if (!loaded) { list.textContent = ''; list.appendChild(el('div', { 'class': 'empty' }, 'جارٍ تحميل المحادثة…')); }
       fetch('/api/chat/' + encodeURIComponent(channel), { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw 0; return r.json(); })
-        .then(function (m) { err.hidden = true; render(Array.isArray(m) ? m : []); })
+        .then(function (m) { err.hidden = true; render(Array.isArray(m) ? m : []); status(); })
         .catch(function () {
           if (!loaded) { list.textContent = ''; list.appendChild(el('div', { 'class': 'empty' }, 'تعذّر تحميل المحادثة.')); }
           err.hidden = false; err.textContent = 'مش قادر أوصل للسيرفر. هحاول تاني.';
         });
     }
+    function status() {
+      fetch('/api/chat/' + encodeURIComponent(channel) + '/status', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (st) {
+          if (!st) return;
+          var who = titles[st.responder] || st.responder || 'الموظف';
+          if (st.typing) { typing.hidden = false; typing.textContent = who + ' بيكتب…'; }
+          else if (!st.available) { typing.hidden = false; typing.textContent = 'Claude Code مش متسطّب على الجهاز، فالموظفين مش هيردوا هنا لوحدهم.'; }
+          else if (st.error) { typing.hidden = false; typing.textContent = 'الرد ماوصلش: ' + st.error; }
+          else typing.hidden = true;
+          clearTimeout(fast); if (st.typing) fast = setTimeout(poll, 1500);
+        }).catch(function () {});
+    }
+    var fast = null;
     function send() {
       var text = ta.value.trim(); if (!text || busy) return;
       busy = true; btn.disabled = true;

@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
+// Agents folder: .claude/agents (Claude Code); also accept a copy that was not renamed yet.
+const AGENTS_DIR = () => ['.claude', 'claude-setup', 'claude'].map((d) => path.join(ROOT, d, 'agents')).find((d) => fs.existsSync(d)) || path.join(ROOT, '.claude', 'agents');
 const STATIC = path.join(__dirname, 'static');
 const DATA = path.join(__dirname, 'data');
 const PROJECTS = path.join(ROOT, 'projects');
@@ -119,7 +121,7 @@ function waiting(all) {
 
 function extraAgents() {
   const out = new Map();
-  for (const f of ls(path.join(ROOT, '.claude', 'agents'))) {
+  for (const f of ls(AGENTS_DIR())) {
     if (!f.endsWith('.md')) continue;
     const aid = f.slice(0, -3);
     if (AGENT_IDS.includes(aid) || !ID_RE.test(aid)) continue;
@@ -226,6 +228,77 @@ function chatPost(ch, d) {
   return [msg, null];
 }
 
+// ---------- chat auto-reply via local Claude Code (conversation-only) ----------
+let claudeBin; // undefined = not searched yet; null = not found
+function findClaude() {
+  if (claudeBin !== undefined) return claudeBin;
+  const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+  const cands = [];
+  if (process.env.CLAUDE_BIN) cands.push(process.env.CLAUDE_BIN);
+  for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
+    for (const n of ['claude.exe', 'claude.cmd', 'claude']) cands.push(path.join(dir, n));
+  }
+  if (process.env.USERPROFILE) cands.push(path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe'));
+  if (process.env.APPDATA) cands.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
+  claudeBin = cands.find(isFile) || null;
+  return claudeBin;
+}
+
+const CHAT_PROMPT = 'CHAT MODE. You are chatting with the company owner inside the QUAD office. Reply in Egyptian Arabic, 1-4 short sentences, as %R. '
+  + 'Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing or sending. '
+  + 'If asked to do real work, say it will run in the next /company run.';
+const jobs = new Map(); // channel -> { running, pending, error }
+const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
+const responderOf = (ch) => (ch === 'team' ? 'orchestrator' : ch);
+
+function queueReply(ch) {
+  const bin = findClaude(), job = jobOf(ch);
+  if (!bin) return;
+  if (job.running) { job.pending = true; return; }
+  job.running = true; job.error = null;
+  const responder = responderOf(ch);
+  let done = false;
+  const finish = (err) => {
+    if (done) return;
+    done = true; job.running = false; job.error = err || null;
+    if (job.pending) { job.pending = false; queueReply(ch); }
+  };
+  try {
+    let model = 'haiku', body = '';
+    const raw = readText(path.join(ROOT, '.claude', 'agents', responder + '.md'));
+    const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
+    body = fm ? fm[2] : raw;
+    const mm = fm && /^model:\s*["']?(haiku|sonnet)\b/m.exec(fm[1]);
+    if (mm) model = mm[1];
+    const prompt = `${body.trim()}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
+      + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
+    const args = ['-p', '--model', model, '--allowedTools', 'Read,Glob,Grep',
+      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task', '--output-format', 'text'];
+    const cmd = /\.cmd$/i.test(bin);
+    const child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
+      cmd ? ['/d', '/s', '/c', bin, ...args] : args, { cwd: ROOT, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    let out = '', errOut = '';
+    const timer = setTimeout(() => { child.kill(); finish('timeout after 120s'); }, 120000);
+    child.stdout.on('data', (c) => { out += c; });
+    child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
+    child.stdin.on('error', () => { /* ignore EPIPE */ });
+    child.on('error', (e) => { clearTimeout(timer); finish(`spawn failed: ${e.message}`); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (done) return;
+      if (code === 0 && out.trim()) {
+        try {
+          fs.appendFileSync(path.join(DATA, 'chat', ch + '.jsonl'),
+            JSON.stringify({ from: responder, text: out.trim().slice(0, 4000), at: iso() }) + '\n', 'utf-8');
+          return finish(null);
+        } catch (e) { return finish(`write failed: ${e.message}`); }
+      }
+      finish(`claude exited with code ${code}${errOut ? ': ' + errOut.trim() : ''}`);
+    });
+    child.stdin.end(prompt);
+  } catch (e) { finish(`reply failed: ${e.message}`); }
+}
+
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
   if (!isObj(d)) return [null, ['body must be a JSON object']];
@@ -321,10 +394,17 @@ function handle(req, res) {
       try { return send(res, 200, JSON.parse(text)); } catch { return send(res, 500, { errors: ['meeting file is corrupt'] }); }
     }
     if (urlPath.startsWith('/api/chat/')) {
-      const ch = urlPath.slice('/api/chat/'.length);
+      let ch = urlPath.slice('/api/chat/'.length);
+      const st = ch.endsWith('/status');
+      if (st) ch = ch.slice(0, -7);
       if (!channels().includes(ch)) return send(res, 404, { errors: ['unknown channel'] });
+      if (st) {
+        const j = jobOf(ch);
+        return send(res, 200, { typing: j.running, responder: responderOf(ch), error: j.error, available: Boolean(findClaude()) });
+      }
       return send(res, 200, chatRead(ch));
     }
+    if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
     return serveStatic(res, urlPath);
   }
@@ -336,6 +416,7 @@ function handle(req, res) {
       try {
         const [result, errs] = ch === null ? meetingPost(data) : chatPost(ch, data);
         if (errs) send(res, 400, { errors: errs }); else send(res, 200, result);
+        if (!errs && ch !== null && result.from === 'owner') queueReply(ch);
       } catch (e) { send(res, 500, { errors: [`write failed: ${e.message}`] }); }
     });
   }
