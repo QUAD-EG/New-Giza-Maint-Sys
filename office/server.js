@@ -442,6 +442,19 @@ function handle(req, res) {
     return serveStatic(res, urlPath);
   }
 
+  if (method === 'POST' && urlPath === '/api/claude/login') {
+    // Opens a visible console window running `claude` so the owner can sign in (no PowerShell needed).
+    const bin = findClaude();
+    if (!bin) return send(res, 404, { errors: ['Claude Code not found on this computer'] });
+    if (process.platform !== 'win32') return send(res, 400, { errors: ['sign-in window is for Windows'] });
+    const child = require('child_process').spawn('cmd.exe', ['/c', 'start', '"Claude login"', 'cmd.exe', '/k', `"${bin}"`],
+      { cwd: ROOT, windowsHide: false, detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+    child.on('error', () => {});
+    child.unref();
+    logClaude(`login window opened (bin=${bin})`);
+    return send(res, 200, { ok: true, note_ar: 'اتفتح شباك Claude. اكتب /login فيه وسجّل دخول، وبعدين ارجع للمكتب.' });
+  }
+
   if (method === 'POST' && urlPath === '/api/ping') {
     // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
     lastPing = Date.now(); pinged = true;
