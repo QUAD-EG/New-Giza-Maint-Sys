@@ -1,0 +1,76 @@
+# QUAD — Handoff (from the local Claude Code session, 2026-12-06)
+
+The owner now works **only in this Claude Project (QUAD)**. This file is everything the previous
+local session knew that is not obvious from the other files. Read `CLAUDE.md` first, then this.
+
+## 1. What QUAD is
+An AI software company run by Claude agents. 15 employees = Claude Code subagents in `.claude/agents/`.
+`/company` (`.claude/skills/company/SKILL.md`) runs a client request through 14 stages with owner
+approval gates. It replaced an older local app (Ollama + Qwen, Python) that is NOT in this repo and is retired.
+
+Pipeline: intake → finance(quote) [gate] → orchestrator → requirements → uiux [gate: prototype] ‖ architecture
+→ database → backend → frontend → review (max 2 loops) → qa → devops → sales ‖ account-manager (launch) [gate]
+→ finance(invoice) [gate] → monitoring. Stages listed in `arch.json.skip_stages` are marked `skipped`.
+
+## 2. How the owner wants the work done (standing preferences)
+- **Use agents, not your own hands**: delegate every real task to the employees/subagents. The owner said this
+  repeatedly ("متشتغلش بايدك", "اعمل وكلاء يعملوا الشغل").
+- **Lowest token cost, highest quality**: main session reads only `stage.json`; pass paths, not contents;
+  Haiku for most agents, Sonnet only for architecture/backend/frontend/review. Never upgrade models on your own.
+- **Owner-facing text in Egyptian Arabic**, short and clear. Everything else in English.
+- **Ask one clear question** at each gate; do not proceed without the owner's own reply in the session running `/company`.
+- Never send messages, publish, spend money, close deals, or create accounts without explicit owner approval.
+- No secrets in the repo. Tokens/keys live in the connected apps (Zapier etc.), never in files or chat.
+- Original designs only (no copying another company's product or look).
+
+## 3. People / roles decided with the owner (details in `docs/JOB-DESCRIPTIONS.md`)
+- **intake**: client channels = **email + WhatsApp only**. Telegram was dropped by the owner. Replies are drafts until approved.
+- **orchestrator**: sets the final deadline and a deadline per stage, and keeps **a Google Sheet per project** (plus a master sheet) the owner can look at.
+- **uiux**: HTML prototype + a link for **client approval** before developers start.
+- **finance**: quotes, invoices, cost per project. Custom/complex services: the **owner sets the price**; finance only suggests a range.
+- **sales**: social media (Facebook, Instagram; X later), contacts clients daily, negotiates **inside the price book and discount rules**; never states a price for custom services.
+- **account-manager**: ads campaigns (any ad budget = owner approval).
+- **monitoring**: after launch.
+
+## 4. Pricing (`company/pricing.json`)
+- Source of truth. Fixed services (agents price them) vs `pricing_type: "custom"` (owner prices each deal).
+- Add-ons: `percent` type (rush +30%, RTL +10%) and per-day change requests (`unit: "day"`, 1,500 EGP).
+- Discounts: up to 10% without approval, 15% total cap, never below `min_price`, never reveal `min_price`.
+- **All numbers are still examples ("مثال — عدّلها")** and `internal_cost_per_day` is null → owner must fill them.
+
+## 5. Connectors status
+- **Zapier (connected, account morainvent@gmail.com)** with actions enabled for:
+  Google Sheets (36 actions), Facebook Pages (11, incl. draft post), Instagram for Business (5).
+  Posting actions exist technically — agents must only draft and wait for the owner.
+- **X/Twitter**: not available in Zapier; plan is to post via **Buffer** through Zapier later (not set up).
+- **Telegram**: dropped by owner.
+- **Gmail / Google Drive / Calendar**: available as Claude connectors.
+- **WhatsApp**: `lharries/whatsapp-mcp` was built on the owner's laptop (Go bridge + Python MCP), security-patched
+  (bridge binds to 127.0.0.1 only; `send_file` restricted to a `store/outbox` folder). **QR not scanned yet;
+  not registered as MCP.** It runs only on the laptop, not in the cloud. Uses a separate number, replies only, drafts until approved.
+  If WhatsApp is needed from the cloud, discuss an alternative with the owner first.
+- GitHub: this private repo `AmrAdel181922/QUAD`.
+
+## 6. Trial run P-001 (To-do app) — results and lessons
+`projects/P-001/` holds the trial (intake → uiux done, stopped by the owner during database). Price set by owner: 7,000 EGP.
+Its `log.md` lists 10 pipeline defects; **all 10 were fixed** in the agents/SKILL before this upload
+(root/cwd, artifact paths, real timestamps, cost per day, add-on checks, relayed approvals, uiux gate,
+architecture inputs, skip stages). The fixes have **not been exercised by a run yet** → first job here:
+`/company resume P-001` (or a fresh small request) to validate them.
+
+## 7. What the owner wants next (roadmap)
+1. **3D office** (spec start: `docs/OFFICE-SPEC.md`), original design, inspired by a YouTube video the owner shared
+   (a founder's virtual 3D office for AI employees). Must include:
+   - Top view of 15 desks with live status from `stage.json`; click an employee to **chat with them**.
+   - **Manager's office → Prices tab** (edit `company/pricing.json`: add/edit/remove/activate services, custom vs fixed, discount rules, validation).
+   - **Team chat**, **org chart**, **"Waiting for me"** (all approvals in one place).
+   - **Voice meeting room** — the owner explicitly wants **voice, not text** meetings.
+2. New skills for finance, sales, account-manager.
+3. Commands: `/meeting`, `/daily`, `/hire`.
+4. Optional: switch the retired local model idea (Gemma vs Qwen) is no longer relevant unless the owner asks.
+
+## 8. Owner to-do (remind gently, don't nag)
+- Real prices + `internal_cost_per_day` in `company/pricing.json`.
+- Create the Facebook/Instagram business accounts' content plan approval flow (agents draft only).
+- WhatsApp QR scan on the laptop (deferred by owner: "بعدين").
+- Decide on X via Buffer.

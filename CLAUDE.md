@@ -4,6 +4,8 @@ This folder is the **company root**. All paths in `.claude/agents/*.md` and `.cl
 (`projects/...`, `company/pricing.json`) are relative to it. Open Claude Code sessions from this folder,
 otherwise `.claude/agents` will not load. Prefer `/company` for any client request.
 
+**Read `docs/HANDOFF.md` first**: owner preferences, decisions, connector status, trial results, roadmap.
+
 ## Entry point
 - `/company "client request"` starts a new project; `/company resume P-NNN [reply]` continues one.
 
