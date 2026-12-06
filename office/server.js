@@ -436,6 +436,7 @@ function handle(req, res) {
       }
       return send(res, 200, chatRead(ch));
     }
+    if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
     return serveStatic(res, urlPath);
@@ -485,6 +486,7 @@ function parsePort(argv, env) {
   return p;
 }
 
+const BUILD = 'heartbeat-2026-12-06-2'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
