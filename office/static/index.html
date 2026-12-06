@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مكتب المدير</title>
+<link rel="stylesheet" href="office.css">
+</head>
+<body>
+<header>
+  <h1>مكتب المدير</h1>
+  <nav role="tablist" aria-label="أقسام المكتب">
+    <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
+    <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
+    <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
+    <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
+  </nav>
+  <button id="waitBtn" class="badge" aria-haspopup="dialog">في انتظارك <span id="waitCount">…</span></button>
+</header>
+<section id="waitPanel" class="panel" hidden role="dialog" aria-label="في انتظارك">
+  <div class="row"><strong>في انتظارك</strong><button id="waitClose" aria-label="إغلاق">إغلاق</button></div>
+  <div id="waitList" aria-live="polite"></div>
+</section>
+<main>
+  <section id="tab-pricing" role="tabpanel">
+    <div id="state" aria-live="polite"></div>
+    <div id="editor" hidden>
+      <div class="bar">
+        <button id="saveBtn" class="primary">حفظ</button>
+        <span id="dirty" class="dirty" hidden>● تعديلات غير محفوظة</span>
+        <span id="saved" class="ok" aria-live="polite"></span>
+      </div>
+      <div id="errors" class="errors" role="alert" hidden></div>
+      <h2>الخدمات</h2><div id="services"></div>
+      <h2>الإضافات</h2><div id="addons"></div>
+      <h2>قواعد الخصم</h2><div id="discount"></div>
+    </div>
+  </section>
+  <section id="tab-office3d" class="soon" role="tabpanel" hidden>قريباً</section>
+  <section id="tab-org" class="soon" role="tabpanel" hidden>قريباً</section>
+  <section id="tab-chat" class="soon" role="tabpanel" hidden>قريباً</section>
+</main>
+<script src="pricing.js"></script>
+</body>
+</html>
