@@ -1,0 +1,371 @@
+{
+  "project_id": "P-003",
+  "agent": "qa",
+  "run_at": "2026-12-06T15:07:00Z",
+  "command_run": "cd projects/P-003/workspace && npm test",
+  "totals": {
+    "tests_run": 43,
+    "pass": 43,
+    "fail": 0,
+    "existing_tests": 19,
+    "new_acceptance_tests": 24,
+    "new_acceptance_pass": 24,
+    "new_acceptance_fail": 0
+  },
+  "case_verdicts": {
+    "PASS": 31,
+    "FAIL": 0,
+    "UNVERIFIED": 8
+  },
+  "results": [
+    {
+      "case_id": "TC-US1-01",
+      "stories": "US-1",
+      "criteria": "AC-1.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record: upsert idempotent...; acceptance: n/a -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US1-02",
+      "stories": "US-1",
+      "criteria": "AC-1.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (bad start_ayah); unit: entry validation -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US1-03",
+      "stories": "US-1",
+      "criteria": "AC-1.3",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (bad end_ayah 8 in 1:7); unit: entry validation -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US2-01",
+      "stories": "US-2",
+      "criteria": "AC-2.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (kind review entry) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US2-02",
+      "stories": "US-2",
+      "criteria": "AC-2.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (replace with empty review) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US3-01",
+      "stories": "US-3",
+      "criteria": "AC-3.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record; reports acceptance FR-9 rating counts -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US3-02",
+      "stories": "US-3",
+      "criteria": "AC-3.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (noRating field entries[0].rating) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US4-01",
+      "stories": "US-4",
+      "criteria": "AC-4.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record upsert -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US4-02",
+      "stories": "US-4",
+      "criteria": "AC-4.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: daily record (absent_with_entries) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US5-01",
+      "stories": "US-5",
+      "criteria": "AC-5.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: guardian code lifecycle; role matrix -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US5-02",
+      "stories": "US-5",
+      "criteria": "AC-5.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: guardian code lifecycle (login.blocked audit); lockout expires 15 minutes -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US5-03",
+      "stories": "US-5",
+      "criteria": "AC-5.3",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: guardian code lifecycle (disable) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US6-01",
+      "stories": "US-6",
+      "criteria": "AC-6.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: progress 30-day window; acceptance FR-14 two-student progress totals -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US6-02",
+      "stories": "US-6",
+      "criteria": "AC-6.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: progress 30-day window (empty true) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US6-03",
+      "stories": "US-6",
+      "criteria": "AC-6.3",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: AC-6.3 test -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US7-01",
+      "stories": "US-7",
+      "criteria": "AC-7.1",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/reports.test.js",
+      "verdict": "PASS",
+      "actual": "reports.test.js: FR-9 per-halaqa totals (new 10, review 7 ayat; ratings excellent 1/good 1/repeat 1; attendance 0.6667) and all-halaqat view: ok"
+    },
+    {
+      "case_id": "TC-US7-02",
+      "stories": "US-7",
+      "criteria": "AC-7.2",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/reports.test.js",
+      "verdict": "PASS",
+      "actual": "reports.test.js: AC-7.2 empty halaqa (zero totals, null rate, roster kept): ok"
+    },
+    {
+      "case_id": "TC-US7-03",
+      "stories": "US-7",
+      "criteria": "AC-7.3",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/reports.test.js",
+      "verdict": "PASS",
+      "actual": "reports.test.js: all-halaqat view returns one row per halaqa, director only: ok"
+    },
+    {
+      "case_id": "TC-US8-01",
+      "stories": "US-8",
+      "criteria": "AC-8.1",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/ui-rtl.test.js",
+      "verdict": "PASS",
+      "actual": "ui-rtl.test.js: index.html has lang=ar, dir=rtl, viewport meta; css and js served 200: ok (2 of 2)"
+    },
+    {
+      "case_id": "TC-US8-02",
+      "stories": "US-8",
+      "criteria": "AC-8.1 / AC-8.2",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Layout, horizontal scroll and tablet layout need a browser; none available in sandbox (no PowerShell, no network)."
+    },
+    {
+      "case_id": "TC-US9-01",
+      "stories": "US-9",
+      "criteria": "AC-9.1",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js admin CRUD + reports/acceptance FR-14 test (guardian sees two students): ok"
+    },
+    {
+      "case_id": "TC-US9-02",
+      "stories": "US-9",
+      "criteria": "AC-9.2",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: guardian code lifecycle (no plaintext in DB or audit) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-US9-03",
+      "stories": "US-9",
+      "criteria": "AC-9.3",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js: guardian code lifecycle (rotate, disable) -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-FR10-01",
+      "stories": "US-1,US-7,US-9",
+      "criteria": "FR-10",
+      "command": "cd projects/P-003/workspace && npm test",
+      "verdict": "PASS",
+      "actual": "api.test.js / unit.test.js: api.test.js role matrix; acceptance halaqat FR-10 and AC-7.1 access -> ok (from npm test run: 43 pass, 0 fail overall (run 2026-12-06T15:07:00Z); this case not failing)"
+    },
+    {
+      "case_id": "TC-FR10-02",
+      "stories": "US-9",
+      "criteria": "FR-10 (halaqa teacher is a teacher)",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/halaqat-routes.test.js",
+      "verdict": "PASS",
+      "actual": "halaqat-routes.test.js test 4 'FR-10 (spec gap check): a halaqa teacher must have role teacher, not director': ok. Re-run after backend fix; previously got 201, expected 400."
+    },
+    {
+      "case_id": "TC-HAL-01",
+      "stories": "US-1,US-7",
+      "criteria": "FR-10 / reassignment edge",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/halaqat-routes.test.js",
+      "verdict": "PASS",
+      "actual": "AC-7.3 / reassignment test: list scope and record write access move with halaqa: ok"
+    },
+    {
+      "case_id": "TC-HAL-02",
+      "stories": "US-9",
+      "criteria": "admin CRUD edge",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/halaqat-routes.test.js",
+      "verdict": "PASS",
+      "actual": "3 admin halaqat tests (create validation, inactive teacher refused, PATCH validation/404s): ok"
+    },
+    {
+      "case_id": "TC-DB-01",
+      "stories": "NFR-5",
+      "criteria": "db.js",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/db.test.js",
+      "verdict": "PASS",
+      "actual": "db.test.js: WAL, foreign_keys=1, busy_timeout=5000, parent folders created: ok"
+    },
+    {
+      "case_id": "TC-DB-02",
+      "stories": "NFR-9",
+      "criteria": "db.js migrations",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/db.test.js",
+      "verdict": "PASS",
+      "actual": "db.test.js: migrate returns [1] then []; schema_migrations=[1]; all 11 tables present: ok"
+    },
+    {
+      "case_id": "TC-DB-03",
+      "stories": "NFR-5",
+      "criteria": "db.js schema and tx",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/db.test.js",
+      "verdict": "PASS",
+      "actual": "db.test.js: FK, CHECK, UNIQUE constraints and tx commit/rollback: ok (3 tests)"
+    },
+    {
+      "case_id": "TC-SCR-01",
+      "stories": "US-9, NFR-5",
+      "criteria": "scripts/seed.js",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/scripts.test.js",
+      "verdict": "PASS",
+      "actual": "scripts.test.js: seed exit 1 without env and with 9-char password; first run created, second run already exists; app login as seeded director 200: ok"
+    },
+    {
+      "case_id": "TC-SCR-02",
+      "stories": "NFR-5",
+      "criteria": "scripts/backup.js",
+      "command": "cd projects/P-003/workspace && node --test tests/acceptance/scripts.test.js",
+      "verdict": "PASS",
+      "actual": "scripts.test.js: backup written twice; 30 files kept, 6 oldest removed; today copy opens with 1 director: ok"
+    },
+    {
+      "case_id": "TC-NFR1",
+      "stories": "NFR-1",
+      "criteria": "performance",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "No load or browser timing run possible in sandbox."
+    },
+    {
+      "case_id": "TC-NFR2",
+      "stories": "NFR-2",
+      "criteria": "security",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Partly covered by api.test.js (lockout 5/15 min, 30-min idle, codes hashed); HTTPS/TLS 1.2+ not testable here. Verdict kept UNVERIFIED."
+    },
+    {
+      "case_id": "TC-NFR4",
+      "stories": "NFR-4",
+      "criteria": "availability",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Uptime needs live monitoring over a calendar month."
+    },
+    {
+      "case_id": "TC-NFR6",
+      "stories": "NFR-6",
+      "criteria": "accessibility",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Touch-target and font-size measures need a rendered page."
+    },
+    {
+      "case_id": "TC-NFR7",
+      "stories": "NFR-7",
+      "criteria": "usability",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Needs 3 real test users timing entries."
+    },
+    {
+      "case_id": "TC-NFR8",
+      "stories": "NFR-8",
+      "criteria": "compatibility",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Needs Chrome on Android, Safari on iOS and desktop Chrome."
+    },
+    {
+      "case_id": "TC-NFR9",
+      "stories": "NFR-9",
+      "criteria": "scale",
+      "command": null,
+      "verdict": "UNVERIFIED",
+      "actual": "Needs a load/data-volume test (300 students, 5 years of records); not run."
+    }
+  ],
+  "failures": [],
+  "not_verified_by_reviewer_files": {
+    "server/routes/halaqat.js": "covered by halaqat-routes.test.js (7 pass)",
+    "server/services/reports.js": "covered by reports.test.js (7 pass)",
+    "server/db.js": "covered by db.test.js (5 pass)",
+    "scripts/backup.js, scripts/seed.js": "covered by scripts.test.js (3 pass)"
+  },
+  "observations": [
+    "server/services/reports.js partial flag is true for any future month (partial(ctx) compares month >= current month); not in spec, no test asserts it."
+  ],
+  "unverified_must_have": [
+    "US-8 AC-8.1 / AC-8.2 layout and no horizontal scroll",
+    "FR-13 320 px width",
+    "NFR-6 touch targets and text size",
+    "NFR-7 30-second entry with 3 users",
+    "NFR-8 browser matrix",
+    "NFR-9 scale",
+    "NFR-1 performance",
+    "NFR-4 uptime"
+  ],
+  "files_changed": [
+    "workspace/tests/acceptance/setup.js",
+    "workspace/tests/acceptance/halaqat-routes.test.js",
+    "workspace/tests/acceptance/reports.test.js",
+    "workspace/tests/acceptance/db.test.js",
+    "workspace/tests/acceptance/scripts.test.js",
+    "workspace/tests/acceptance/ui-rtl.test.js"
+  ],
+  "application_code_changed": false,
+  "previous_run": {
+    "run_at": "2026-12-06T14:57:10Z",
+    "tests_run": 43,
+    "pass": 42,
+    "fail": 1,
+    "failed_case": "TC-FR10-02"
+  },
+  "unverified_must_have_note": "Known open items, not a gate: these 8 need a browser, load test, real users or live monitoring."
+}

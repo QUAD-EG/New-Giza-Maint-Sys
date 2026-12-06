@@ -1,0 +1,93 @@
+# P-003 Halaqa Tracker: SLOs and alerts (design only)
+# Status: INACTIVE. Nothing is deployed or published (devops/release-notes.md). Activate only after owner approval of hosting.
+# Notify only. No automatic rollback, restart or fix; any such action needs owner approval (needs_approval).
+# Values marked ASSUMPTION are not taken from the spec (NFR-1 and NFR-4 targets were not in this run's inputs). Confirm before activation.
+
+project: P-003
+generated_at: "2026-12-06T15:04:25Z"
+environment: "not deployed (hosting not chosen, see architecture ADR-7 and AR6)"
+
+probe:
+  health_endpoint: "GET /api/health"   # architecture X1: 200 {status:"ok", db:"ok"}; 503 when db unreachable
+  interval: 60s
+  timeout: 5s
+  source: "external probe through the reverse proxy / host (HTTPS once TLS exists)"
+
+slos:
+  - id: SLO-AVAIL
+    name: "Service availability"
+    sli: "good probes / total probes for GET /api/health; good = HTTP 200 within 5 s"
+    target: "99.0% over rolling 30 days (ASSUMPTION, confirm NFR-4)"
+    error_budget: "about 432 min per 30 days at 99.0%"
+  - id: SLO-LATENCY
+    name: "Read latency"
+    sli: "p95 response time of GET /api/* read routes, measured at the reverse proxy"
+    target: "p95 <= 500 ms over 30 days (ASSUMPTION, confirm NFR-1)"
+  - id: SLO-ERRORS
+    name: "Server error rate"
+    sli: "5xx responses / all /api responses"
+    target: "< 0.5% over 30 days (ASSUMPTION)"
+  - id: SLO-BACKUP
+    name: "Backup freshness (RPO)"
+    sli: "age of newest backups/app-YYYY-MM-DD.db file"
+    target: "<= 26 h (RPO 24 h per NFR-5 and architecture security.backup)"
+
+alerts:
+  - name: HealthProbeDown
+    severity: critical
+    condition: "GET /api/health fails (non-200, 503 or timeout) for 3 consecutive probes"
+    for: 3m
+    runbook: "Check process is running, then check data volume and app.db file access. Do not restart or roll back automatically; owner decides."
+    slo: SLO-AVAIL
+  - name: ErrorRateHigh
+    severity: critical
+    condition: "5xx ratio > 5% AND at least 20 /api requests in the last 10 min"
+    for: 10m
+    runbook: "Read server logs for the error code only (never bodies or secrets). Look for a recent deploy or config change."
+    slo: SLO-ERRORS
+  - name: ErrorRateElevated
+    severity: warning
+    condition: "5xx ratio > 1% over the last 60 min AND at least 100 requests"
+    for: 60m
+    ticket: true
+    slo: SLO-ERRORS
+  - name: LatencyP95High
+    severity: warning
+    condition: "p95 read latency > 1000 ms over 15 min AND at least 50 requests"
+    for: 15m
+    ticket: true
+    slo: SLO-LATENCY
+  - name: BackupStale
+    severity: warning
+    condition: "newest backup file older than 26 h (backup.cmd / scripts/backup.js not run or failed)"
+    for: 30m
+    ticket: true
+    note: "Backup schedule is not chosen yet (release-notes). Alert becomes active once the schedule exists."
+    slo: SLO-BACKUP
+  - name: LoginFailureSpike
+    severity: warning
+    condition: "more than 50 failed logins or 429 responses on /api/auth/* across all users in 15 min"
+    for: 15m
+    ticket: true
+    note: "Single lockouts and single failed logins are expected and do not alert (per-user lockout is 5 fails per 15 min)."
+  - name: DiskLow
+    severity: warning
+    condition: "free space on the data volume (DB_PATH, BACKUP_DIR) < 15%"
+    for: 30m
+    ticket: true
+  - name: TlsCertExpiry
+    severity: warning
+    condition: "TLS certificate expires in < 14 days (only once HTTPS is set up by the host or reverse proxy)"
+    for: 1h
+    ticket: true
+
+noise_controls:
+  - "Page only on critical alerts. Warnings become tickets for the owner review queue, not pages."
+  - "Use 'for' windows on every alert so one bad probe does not fire."
+  - "Inhibit ErrorRateHigh and LatencyP95High while HealthProbeDown is firing."
+  - "Repeat notifications at most every 4 h while an alert stays open."
+  - "Do not alert on individual 401, 403, 429 or lockout events."
+  - "Planned restarts and backup runs get a maintenance window; no alert during that window."
+  - "No alerts from the test sandbox or from the internal test data set."
+
+notification_target: "owner review queue (channel not chosen; no contact made by monitoring)"

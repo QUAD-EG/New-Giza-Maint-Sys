@@ -1,0 +1,60 @@
+{
+  "project_id": "P-003",
+  "agent": "review",
+  "round": 1,
+  "verdict": "APPROVE",
+  "next_agent": "qa",
+  "scope_note": "Reviewed arch.json plus server/index.js, router.js, config.js, auth.js, validate.js, routes/{auth,users,students,guardians,records,reports}.js, services/{records,guardians,students,users}.js, public/js/{api,app}.js, tests/api/api.test.js, package.json. Not opened (no directory listing tool): routes/halaqat.js, services/halaqat.js, services/reports.js, db.js, audit.js, time.js, quran.js, migrations, scripts, public/js/views/*, other test files. QA should cover them.",
+  "checks": {
+    "injection": "pass: all inspected SQL is prepared with bound params; the only dynamic fragment (students.js:16-18 WHERE) is built from fixed strings; no eval, no shell.",
+    "broken_authorization": "pass: central requireStudentAccess (auth.js:157) default deny; guardian 403 identical body for missing/unlinked (tested api.test.js:139); teacher scope by halaqat.teacher_id; director cannot write daily records (AR4); route-level role arrays on every route; role matrix tested.",
+    "secrets": "pass: env only (config.js), SESSION_SECRET >= 32 chars fail-fast; no hardcoded secrets in inspected files; guardian code never stored in plaintext or audit (tested).",
+    "unsafe_input": "pass: unknown keys rejected, enums/ints/length validated, 64 KB body cap, static path traversal guard (router.js:61-69, tested), idParam strict.",
+    "dependency_risk": "pass: package.json has zero dependencies; node:-only imports in inspected files.",
+    "contract_conformance": "pass for inspected endpoints (A1-A4, U1-U3, S1-S4, G1-G4, R1-R2, P1-P2, M1-M2, X1-X2 shapes, status codes, error envelope, DATE_LOCKED 409, 429 retry_after_seconds). One deviation noted in finding 3.",
+    "meaningful_tests": "pass: api.test.js covers CSRF, origin, lockout + expiry, sliding session, role matrix, AC-6.3 leak, code lifecycle, upsert idempotency, validation fields, 30-day window, monthly snapshot after move, admin CRUD. Other test files not inspected."
+  },
+  "findings": [
+    {
+      "severity": "low",
+      "file": "server/config.js",
+      "line": 12,
+      "issue": "HOST_ORIGIN is optional; when empty the Origin check in router.js:106 is skipped. CSRF still protected by SameSite=Strict plus X-Requested-With, so risk is low.",
+      "fix": "Require HOST_ORIGIN when COOKIE_SECURE=1 (production), as arch lists it as required.",
+      "owner": "backend"
+    },
+    {
+      "severity": "low",
+      "file": "server/auth.js",
+      "line": 46,
+      "issue": "Lockout is per username/mobile, so anyone can lock out a known teacher or guardian for 15 min (known trade-off of AC-5.2). login_attempts rows for unknown identifiers also grow; confirm they are purged.",
+      "fix": "Accept and document; ensure purgeOld also prunes old login_attempts.",
+      "owner": "backend"
+    },
+    {
+      "severity": "low",
+      "file": "server/routes/records.js",
+      "line": 19,
+      "issue": "Teacher can save a record for an inactive student; route auth also lists 'guardian' and 'director' only to return 403 from the guard (works, but is noisy). Arch R2 says teacher only.",
+      "fix": "Set auth: ['teacher'] and reject inactive students with 409/400.",
+      "owner": "backend"
+    },
+    {
+      "severity": "low",
+      "file": "server/services/users.js",
+      "line": 25,
+      "issue": "updateUser performs several UPDATEs and the session delete without a transaction; a crash between them could leave a deactivated user with live sessions (resolveActor re-checks active, so impact is nil).",
+      "fix": "Wrap in tx() for consistency.",
+      "owner": "backend"
+    },
+    {
+      "severity": "info",
+      "file": "server/router.js",
+      "line": 27,
+      "issue": "Oversized request bodies are drained to the end rather than aborted; acceptable at this scale, and TLS/reverse proxy can cap it.",
+      "fix": "Optional: destroy the socket once the limit is exceeded.",
+      "owner": "backend"
+    }
+  ],
+  "needs_approval": false
+}

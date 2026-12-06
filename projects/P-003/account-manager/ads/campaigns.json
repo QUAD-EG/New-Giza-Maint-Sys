@@ -1,0 +1,72 @@
+{
+  "project_id": "P-003",
+  "mode": "launch",
+  "platform_scope": "Meta Ads (Facebook, Instagram)",
+  "currency": "EGP",
+  "status": "needs_approval",
+  "assumptions": [
+    "A1: Internal test project. Nothing is spent, published or launched by this draft.",
+    "A2: Budget amounts are proposals only. Amounts are ad spend only, not agency fees.",
+    "A3: No monthly cap was given in the task. monthly_cap is UNKNOWN and the cap check cannot be done yet.",
+    "A4: No performance numbers exist. No CPL, CTR or lead promises are made.",
+    "A5: The product is not deployed yet (release-notes: nothing deployed, hosting not chosen). Ads must not go live before the owner confirms a live, HTTPS-served app.",
+    "A6: Quote P-003 (66,000 EGP) is waiting for owner approval. Ad copy states no price."
+  ],
+  "monthly_cap": {
+    "value_egp": null,
+    "status": "UNKNOWN",
+    "cap_check": "NOT_CHECKED",
+    "note_ar": "السقف الشهري مش موجود في الطلب. محتاج تحدده قبل أي ميزانية."
+  },
+  "campaigns": [
+    {
+      "id": "P-003-C1",
+      "name": "Halaqa tracker - Leads - Arabic test (Egypt)",
+      "goal": "Leads",
+      "platform": "Facebook and Instagram, automatic placements",
+      "status": "draft",
+      "audience": {
+        "location": "Egypt. Test as separate ad sets: Cairo, Giza, Alexandria, Delta cities",
+        "language": "Arabic (main set)",
+        "age_range": "25-45 (start broad)",
+        "interests": "small business and education management (broad). No religious or sensitive-group targeting.",
+        "exclusions": "None. No client list given. No personal data upload without owner approval."
+      },
+      "budget": {
+        "status": "PROPOSAL_ONLY",
+        "option_a_test": {
+          "type": "daily",
+          "daily_egp": 300,
+          "test_days": 7,
+          "total_egp": 2100
+        },
+        "option_b_scale": {
+          "type": "daily",
+          "daily_egp": 500,
+          "test_days": 7,
+          "total_egp": 3500
+        },
+        "owner_choice": "PENDING",
+        "within_monthly_cap": "UNKNOWN (cap not given)"
+      },
+      "ad_variants": ["A1", "A2", "A3"],
+      "creatives_file": "account-manager/ads/creatives/P-003-meta-variants.json",
+      "tracking": ["spend", "impressions", "reach", "link_clicks", "CTR", "CPC", "leads", "CPL", "frequency"],
+      "pause_rule": "Pause a variant when its spend reaches 300 EGP with 0 leads, or its CTR is clearly below the other variants. Hold if the sample is small.",
+      "scale_rule": "Propose a 20% budget step only after several days of stable results. Owner approval required.",
+      "lead_handoff": "Each lead goes to company/sales/leads.json with source meta-ads, campaign ID and variant ID."
+    }
+  ],
+  "launch_conditions": [
+    "Owner approves the new campaign C1 (new campaign gate).",
+    "Owner approves one budget option and sets the monthly cap.",
+    "The app is deployed on a live HTTPS host, or the owner confirms the ad may point to a demo.",
+    "Creative media (image or video) comes from the owner or design team. No generated faces or fake testimonials."
+  ],
+  "open_questions_for_owner": [
+    "What is the monthly ad cap in EGP?",
+    "Option A (300 EGP/day for 7 days) or option B (500 EGP/day)?",
+    "Where should the ad send leads (form, WhatsApp, or email)? WhatsApp is not registered yet.",
+    "Is the ad for the internal test only, or for a real market test?"
+  ]
+}

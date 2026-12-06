@@ -1,0 +1,46 @@
+{
+  "project_id": "P-003",
+  "campaign_id": "P-003-C1",
+  "status": "DRAFT",
+  "test_rule": "Change one thing per pair: the hook (headline and first line). Image or video and CTA stay the same across variants.",
+  "cta": "Learn More",
+  "media": "TBD. Image or video from the owner or design team. No generated faces, no fake testimonials.",
+  "arabic_set": [
+    {
+      "id": "A1",
+      "angle": "Replace paper tracking (teacher)",
+      "headline_ar": "سجّل حفظ طلابك من الموبايل",
+      "primary_text_ar": "بدل الورق والدفاتر: سجّل الحفظ والمراجعة والتقييم والحضور لكل طالب من موبايلك كل يوم.\nالتطبيق بالعربي ومتجاوب مع الموبايل.\nاضغط تعرف التفاصيل.",
+      "status": "DRAFT"
+    },
+    {
+      "id": "A2",
+      "angle": "Parent visibility",
+      "headline_ar": "ولي الأمر يتابع حفظ ابنه",
+      "primary_text_ar": "ولي الأمر يدخل برقم موبايله وكود الدخول، ويشوف تقدم ابنه في الحفظ وآخر 30 يوم.\nالمحفّظ بيسجل، وولي الأمر بيتابع، وكل حاجة في مكان واحد.\nاضغط تعرف أكتر.",
+      "status": "DRAFT"
+    },
+    {
+      "id": "A3",
+      "angle": "Director monthly report",
+      "headline_ar": "تقرير شهري لكل حلقة",
+      "primary_text_ar": "المدير يطلع تقرير شهري لكل حلقة: حفظ، مراجعة، تقييم، وحضور.\nمفيش أوراق متفرقة ولا حسابات بالإيد.\nاضغط وتواصل معانا لعرض سعر.",
+      "status": "DRAFT"
+    }
+  ],
+  "english_test_set_later": [
+    {
+      "id": "E1",
+      "angle": "English test set (separate ad set, not in first test)",
+      "headline_en": "Track Quran memorization from your phone",
+      "primary_text_en": "Record daily memorization, review, ratings and attendance from your phone. Guardians see 30-day progress. Directors get monthly reports per halaqa.\nContact us for a quote.",
+      "status": "DRAFT"
+    }
+  ],
+  "content_checks": [
+    "No price in copy (quote not approved yet).",
+    "No result promises, no cost-per-lead promises.",
+    "No religious or sensitive-group targeting in the ad set.",
+    "Headlines kept to about 40 characters or less."
+  ]
+}

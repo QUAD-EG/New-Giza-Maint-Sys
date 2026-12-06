@@ -1,0 +1,81 @@
+{
+  "project_id": "P-003",
+  "mode": "quote",
+  "project_name": "تطبيق متابعة حفظ القرآن (Quran memorization tracker web app)",
+  "currency": "EGP",
+  "prices_source": "company/pricing.json (updated_at 2026-12-06T10:52:14Z)",
+  "service": {
+    "id": "web-app-medium",
+    "name_ar": "Web app متوسط",
+    "pricing_type": "fixed",
+    "listed_price": 60000,
+    "min_price": 45000,
+    "reason": "أدوار صلاحيات (محفّظ، ولي أمر، مدير)، لوحة تحكم، تقارير شهرية، دخول بالموبايل والكود. أقرب باقة نشطة للنطاق."
+  },
+  "estimated_days": 56,
+  "hours": 448,
+  "internal_cost_per_day": null,
+  "cost": "UNKNOWN",
+  "margin": "UNKNOWN",
+  "addons_applied": [
+    {
+      "id": "extra-language-rtl",
+      "name_ar": "دعم لغة إضافية / RTL",
+      "pricing_type": "percent",
+      "percent": 10,
+      "base": 60000,
+      "amount": 6000,
+      "reason": "الطلب واجهة عربية RTL بالكامل"
+    }
+  ],
+  "addons_considered_not_applied": [
+    {
+      "id": "rush-delivery",
+      "reason": "المدة المعتادة 56 يوم، ونص المدة 28 يوم. التسليم المطلوب خلال شهر (~30 يوم) أكبر من 28، فمش أقل من نص المدة. محتاج تأكيد منك (انظر assumptions)."
+    },
+    {
+      "id": "change-request-after-approval",
+      "reason": "مفيش تعديلات بعد الاعتماد في الطلب الحالي"
+    }
+  ],
+  "base_price": 60000,
+  "addons_total": 6000,
+  "subtotal": 66000,
+  "discounts": [],
+  "discount_total": 0,
+  "price": 66000,
+  "min_price": 45000,
+  "above_min_price": true,
+  "payment_terms_ar": [
+    "50% مقدم عند الموافقة على عرض السعر (33,000 جنيه)",
+    "50% عند التسليم (33,000 جنيه)",
+    "عرض السعر صالح 14 يوم"
+  ],
+  "payment_gateway": "not required (no payments in scope)",
+  "assumptions": [
+    "A1: المشروع اختبار داخلي؛ السعر محسوب بأسعار pricing.json كما هي.",
+    "A2: الباقة المختارة web-app-medium بمدة معتادة 56 يوم؛ الـ estimated_days = 56 مأخوذة من المدة المعتادة للباقة، مش من تقدير تفصيلي.",
+    "A3: التسليم خلال شهر (~30 يوم تقويمي) أقصر من المدة المعتادة 56 يوم. لو المدة بأيام عمل، ممكن يتحسب كتسليم مستعجل (rush-delivery +30%)؛ القرار للمالك.",
+    "A4: RTL عربي مطبّق بالكامل ضمن الواجهة، فاتطبق إضافة extra-language-rtl (+10%).",
+    "A5: الموبايل متجاوب ضمن الباقة (مش تطبيق native).",
+    "A6: الإدارة بتضيف الطلاب وأولياء الأمور وأكواد الدخول؛ مفيش تكامل أو SMS أو مدفوعات ضمن السعر.",
+    "A7: تكلفة يوم العمل الداخلية internal_cost_per_day = null، فالتكلفة والهامش UNKNOWN لحد ما المالك يحددها.",
+    "A8: بيانات الأطفال وأولياء الأمور حساسة؛ متطلبات الأمان ضمن الباقة القياسية، أي متطلبات إضافية تتسعّر بعد تأكيدها."
+  ],
+  "not_included": [
+    "SMS/إشعارات",
+    "مدفوعات",
+    "شهادات",
+    "تطبيق موبايل native",
+    "استيراد بيانات قديمة",
+    "صيانة شهرية (monthly-maintenance) غير مطلوبة حالياً"
+  ],
+  "needs_approval": true,
+  "approval_reason": "عرض السعر محتاج موافقتك قبل ما يتبعت. السعر 66,000 جنيه = باقة Web app متوسط 60,000 + دعم العربي RTL 10% (6,000). مفيش خصم. تكلفة اليوم الداخلية لسه مش متحددة فالتكلفة والهامش UNKNOWN. ومحتاج تأكد: المدة المعتادة 56 يوم والعميل عايز خلال شهر، ولو المدة بأيام عمل يبقى rush-delivery (+30%) ينطبق.",
+  "open_questions_for_owner": [
+    "هل 'خلال شهر' بالتقويم ولا بأيام عمل؟ ده بيحدد لو rush-delivery ينطبق.",
+    "تكلفة يوم العمل الداخلية (internal_cost_per_day) عشان نحسب التكلفة والهامش."
+  ],
+  "status": "needs_approval",
+  "summary_ar": "عرض سعر P-003 (متابعة حفظ القرآن) جاهز: 66,000 جنيه = Web app متوسط 60,000 + RTL 10% (6,000). مفيش خصم، والسعر فوق الحد الأدنى 45,000.\nالتكلفة والهامش UNKNOWN لحد ما تحدد تكلفة اليوم. محتاج تأكد لو 'خلال شهر' بالتقويم ولا بأيام عمل (rush-delivery)."
+}

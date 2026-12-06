@@ -1,0 +1,194 @@
+{
+  "project_id": "P-003",
+  "agent": "architecture",
+  "created_at": "2026-12-06T14:35:42Z",
+  "source": "requirements/spec.json",
+  "skip_stages": [],
+  "next_agent": "database",
+  "stack": {
+    "runtime": "Node.js >= 22, zero npm dependencies (stdlib only)",
+    "http": "node:http with a small hand-written router (no framework)",
+    "db": "SQLite via node:sqlite (DatabaseSync), WAL mode, foreign_keys=ON, single file data/app.db",
+    "crypto": "node:crypto: scrypt for password/code hashing, randomBytes for tokens, timingSafeEqual for compares",
+    "frontend": "Plain HTML/CSS/JS (ES modules, no build step), served as static files by the same server, RTL Arabic, mobile-first",
+    "tests": "node:test + node:assert, run with node --test",
+    "windows": ".cmd launchers only (no PowerShell): start.cmd, test.cmd, seed.cmd, backup.cmd",
+    "tls": "Node serves plain HTTP on PORT; HTTPS (TLS 1.2+) terminated by a reverse proxy/host (NFR-2). App sets Secure cookies when COOKIE_SECURE=1 and sends HSTS header when behind HTTPS."
+  },
+  "assumptions": [
+    "AR1: spec does not define teacher/director login; assume username + password (min 10 chars), scrypt-hashed, created by director (first director via seed.cmd).",
+    "AR2: sessions are server-side rows (opaque random token in HttpOnly cookie), 30 min idle expiry (NFR-2), sliding.",
+    "AR3: one teacher per halaqa; a teacher may have several halaqat (user_id on halaqa).",
+    "AR4: edits to a daily record allowed to the recording teacher only on the same Africa/Cairo date (FR-5, A11); director may not edit daily records in v1.",
+    "AR5: Mushaf surah ayah counts (114 surahs) ship as static file workspace/server/data/surahs.json, validated by a unit test (sum = 6236).",
+    "AR6: hosting/TLS/backup scheduling are devops concerns; no paid service is chosen here.",
+    "AR7: guardian code is 10 chars [A-Za-z0-9] without ambiguous chars, generated server-side; shown once."
+  ],
+  "modules": [
+    {"name": "server/index.js", "role": "Boot: load config from env, open DB, start http server, graceful shutdown."},
+    {"name": "server/router.js", "role": "Method+path matching, JSON body parse (limit 64 KB), error mapping to the common error envelope, static file serving with path traversal guard."},
+    {"name": "server/config.js", "role": "Reads env vars, fails fast on missing required ones."},
+    {"name": "server/db.js", "role": "Opens SQLite, applies ordered migrations from server/migrations/*.sql tracked in schema_migrations."},
+    {"name": "server/auth.js", "role": "Staff login, guardian login, sessions, lockout, role guards (requireRole, requireStudentAccess)."},
+    {"name": "server/validate.js", "role": "Input validators: mobile normalization, ayah range vs Mushaf, enums, date format."},
+    {"name": "server/quran.js", "role": "Loads surahs.json, ordinal conversion (surah,ayah)->absolute index for ordering."},
+    {"name": "server/time.js", "role": "Africa/Cairo date helpers (today, 30-day window, month bounds) via Intl.DateTimeFormat."},
+    {"name": "server/audit.js", "role": "Writes audit_log rows (NFR-10); purge of rows older than 90 days."},
+    {"name": "server/routes/auth.js, students.js, halaqat.js, records.js, guardians.js, reports.js, users.js", "role": "Route handlers by domain; thin, call services."},
+    {"name": "server/services/*.js", "role": "Business logic and SQL (records upsert, progress aggregation, monthly report)."},
+    {"name": "public/", "role": "Static frontend: index.html, css/app.css (RTL, 16px base, 44px targets), js/api.js (fetch wrapper), js/app.js (hash router), js/views/*.js per screen."},
+    {"name": "scripts/seed.js, scripts/backup.js", "role": "Create first director; consistent backup via VACUUM INTO into backups/ with date stamp, prune old."}
+  ],
+  "data_model": {
+    "notes": "All timestamps ISO UTC text; record_date is Cairo local date YYYY-MM-DD. Surah/ayah stored as integers.",
+    "entities": [
+      {"name": "users", "fields": "id PK, username UNIQUE, password_hash, role CHECK IN ('teacher','director'), full_name, active, created_at"},
+      {"name": "halaqat", "fields": "id PK, name UNIQUE, teacher_id FK users, active"},
+      {"name": "students", "fields": "id PK, full_name, halaqa_id FK halaqat, active, created_at"},
+      {"name": "student_halaqa_history", "fields": "id PK, student_id FK, halaqa_id FK, from_date, to_date NULL (supports mid-month moves, edge case)"},
+      {"name": "guardians", "fields": "id PK, mobile UNIQUE (normalized 01xxxxxxxxx), full_name, code_hash NULL, code_salt NULL, code_status CHECK IN ('none','active','disabled'), code_version INT, created_at"},
+      {"name": "student_guardians", "fields": "student_id FK, guardian_id FK, PK(student_id,guardian_id) (many-to-many, FR-14)"},
+      {"name": "daily_records", "fields": "id PK, student_id FK, record_date, halaqa_id FK, attendance CHECK IN ('present','absent'), recorded_by FK users, created_at, updated_at, UNIQUE(student_id,record_date)"},
+      {"name": "memorization_entries", "fields": "id PK, daily_record_id FK ON DELETE CASCADE, kind CHECK IN ('new','review'), start_surah, start_ayah, end_surah, end_ayah, rating CHECK IN ('excellent','good','repeat') NOT NULL, ayah_count INT (computed on save)"},
+      {"name": "sessions", "fields": "token_hash PK, subject_type CHECK IN ('user','guardian'), subject_id, created_at, last_seen_at, expires_at"},
+      {"name": "login_attempts", "fields": "id PK, subject_type, identifier (username or mobile), success, ip, at"},
+      {"name": "audit_log", "fields": "id PK, at, actor_type, actor_id, action, target_type, target_id, detail_json (no secrets)"},
+      {"name": "schema_migrations", "fields": "version PK, applied_at"}
+    ],
+    "relationships": [
+      "users 1-N halaqat (teacher)",
+      "halaqat 1-N students",
+      "students N-M guardians via student_guardians",
+      "students 1-N daily_records (unique per date)",
+      "daily_records 1-N memorization_entries (kind new|review; 0..n per kind per day)",
+      "students 1-N student_halaqa_history"
+    ],
+    "indexes": ["daily_records(student_id,record_date)", "daily_records(halaqa_id,record_date)", "login_attempts(identifier,at)", "sessions(expires_at)", "student_guardians(guardian_id)"],
+    "rating_labels": {"excellent": "ممتاز", "good": "جيد", "repeat": "يحتاج إعادة"},
+    "attendance_labels": {"present": "حاضر", "absent": "غائب"},
+    "scale_check": "NFR-9: 300 students x 365 x 5 = ~550k daily_records plus entries; fine for SQLite with the listed indexes."
+  },
+  "api": {
+    "conventions": [
+      "Base path /api, JSON UTF-8, cookie session 'sid' (HttpOnly, SameSite=Strict, Secure when COOKIE_SECURE=1).",
+      "CSRF: state-changing requests require header X-Requested-With: fetch plus SameSite=Strict; Origin must match HOST_ORIGIN if present.",
+      "Dates YYYY-MM-DD (Cairo), months YYYY-MM. IDs integers.",
+      "Error envelope: {\"error\":{\"code\":\"STRING\",\"message\":\"Arabic text\",\"field\":\"optional\"}}.",
+      "Common errors: 400 VALIDATION, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND, 409 CONFLICT, 413 TOO_LARGE, 429 RATE_LIMITED, 500 INTERNAL (no stack to client).",
+      "Cross-owner access returns 404 (not 403 with detail) for guardian student lookups where existence must not leak; spec error_case says 403 with no data: use 403 FORBIDDEN with generic body for guardians (final: 403, identical body whether student exists or not)."
+    ],
+    "endpoints": [
+      {"id": "A1", "method": "POST", "path": "/api/auth/staff/login", "auth": "none", "request": {"username": "string", "password": "string"}, "response": {"200": {"user": {"id": 1, "role": "teacher|director", "full_name": "string"}}}, "errors": {"400": "VALIDATION", "401": "INVALID_CREDENTIALS generic", "429": "RATE_LIMITED (5 fails/15 min per username)"}, "traces": ["FR-10", "NFR-2"]},
+      {"id": "A2", "method": "POST", "path": "/api/auth/guardian/login", "auth": "none", "request": {"mobile": "string (any format, normalized)", "code": "string"}, "response": {"200": {"guardian": {"id": 1, "full_name": "string"}}}, "errors": {"400": "VALIDATION", "401": "INVALID_CREDENTIALS generic (also disabled/none code, no enumeration; disabled returns same generic body but audit logs reason)", "429": "RATE_LIMITED with retry_after_seconds"}, "traces": ["US-5", "FR-6", "AC-5.2", "AC-5.3"], "note": "AC-5.3 asks a contact-the-center message: generic message text includes 'تواصل مع المركز' for all failures."},
+      {"id": "A3", "method": "POST", "path": "/api/auth/logout", "auth": "any session", "request": {}, "response": {"204": null}, "errors": {"401": "UNAUTHENTICATED"}},
+      {"id": "A4", "method": "GET", "path": "/api/auth/me", "auth": "any session", "response": {"200": {"type": "user|guardian", "id": 1, "role": "teacher|director|guardian", "full_name": "string"}}, "errors": {"401": "UNAUTHENTICATED"}},
+
+      {"id": "H1", "method": "GET", "path": "/api/halaqat", "auth": "teacher (own) | director (all)", "response": {"200": {"halaqat": [{"id": 1, "name": "string", "teacher": {"id": 1, "full_name": "string"}, "student_count": 12}]}}, "errors": {"401": "", "403": "guardian"}, "traces": ["FR-10"]},
+      {"id": "H2", "method": "POST", "path": "/api/halaqat", "auth": "director", "request": {"name": "string 1..80", "teacher_id": "int"}, "response": {"201": {"id": 1}}, "errors": {"400": "", "403": "", "409": "name exists"}},
+      {"id": "H3", "method": "PATCH", "path": "/api/halaqat/:id", "auth": "director", "request": {"name": "opt", "teacher_id": "opt", "active": "opt bool"}, "response": {"200": {"id": 1}}, "errors": {"400": "", "403": "", "404": "", "409": ""}},
+      {"id": "U1", "method": "GET", "path": "/api/users", "auth": "director", "query": {"role": "teacher|director opt"}, "response": {"200": {"users": [{"id": 1, "username": "string", "role": "teacher", "full_name": "string", "active": true}]}}, "errors": {"403": ""}},
+      {"id": "U2", "method": "POST", "path": "/api/users", "auth": "director", "request": {"username": "string 3..40", "password": "string >=10", "role": "teacher|director", "full_name": "string"}, "response": {"201": {"id": 1}}, "errors": {"400": "", "403": "", "409": "username exists"}},
+      {"id": "U3", "method": "PATCH", "path": "/api/users/:id", "auth": "director", "request": {"password": "opt >=10", "active": "opt bool", "full_name": "opt"}, "response": {"200": {"id": 1}}, "errors": {"400": "", "403": "", "404": ""}, "note": "deactivate or password change deletes that user's sessions"},
+
+      {"id": "S1", "method": "GET", "path": "/api/students", "auth": "teacher (own halaqa) | director", "query": {"halaqa_id": "opt int"}, "response": {"200": {"students": [{"id": 1, "full_name": "string", "halaqa_id": 1, "active": true}]}}, "errors": {"401": "", "403": "guardian or teacher requesting other halaqa"}},
+      {"id": "S2", "method": "POST", "path": "/api/students", "auth": "director", "request": {"full_name": "string 1..100", "halaqa_id": "int", "guardian_mobiles": ["string (each must be an existing guardian or created with guardian_names)"], "guardian_names": {"<mobile>": "string opt, creates guardian if absent"}}, "response": {"201": {"id": 1}}, "errors": {"400": "bad mobile", "403": "", "404": "halaqa"}, "traces": ["US-9", "AC-9.1"]},
+      {"id": "S3", "method": "PATCH", "path": "/api/students/:id", "auth": "director", "request": {"full_name": "opt", "halaqa_id": "opt (moving writes student_halaqa_history)", "active": "opt"}, "response": {"200": {"id": 1}}, "errors": {"400": "", "403": "", "404": ""}},
+      {"id": "S4", "method": "PUT", "path": "/api/students/:id/guardians", "auth": "director", "request": {"mobiles": ["string"]}, "response": {"200": {"guardians": [{"id": 1, "mobile": "01...", "full_name": "string"}]}}, "errors": {"400": "", "403": "", "404": "student or unknown guardian"}, "note": "replaces link set"},
+
+      {"id": "G1", "method": "GET", "path": "/api/guardians", "auth": "director", "response": {"200": {"guardians": [{"id": 1, "mobile": "01...", "full_name": "string", "code_status": "none|active|disabled", "students": [{"id": 1, "full_name": "string"}]}]}}, "errors": {"403": ""}},
+      {"id": "G2", "method": "POST", "path": "/api/guardians", "auth": "director", "request": {"mobile": "string", "full_name": "string"}, "response": {"201": {"id": 1}}, "errors": {"400": "", "403": "", "409": "mobile exists"}},
+      {"id": "G3", "method": "POST", "path": "/api/guardians/:id/code", "auth": "director", "request": {}, "response": {"200": {"code": "plaintext shown once, never stored or logged", "code_status": "active"}}, "errors": {"403": "", "404": "guardian does not exist (AC: no code for unregistered mobile)"}, "note": "Issue or rotate: replaces hash, invalidates guardian's sessions immediately. Response header Cache-Control: no-store.", "traces": ["FR-11", "AC-9.2", "AC-9.3"]},
+      {"id": "G4", "method": "POST", "path": "/api/guardians/:id/code/disable", "auth": "director", "request": {}, "response": {"200": {"code_status": "disabled"}}, "errors": {"403": "", "404": ""}, "note": "Deletes guardian sessions immediately."},
+
+      {"id": "R1", "method": "GET", "path": "/api/halaqat/:id/daily", "auth": "teacher (own) | director read", "query": {"date": "YYYY-MM-DD default today Cairo"}, "response": {"200": {"date": "YYYY-MM-DD", "editable": true, "students": [{"student_id": 1, "full_name": "string", "record": "null | DailyRecord"}]}}, "errors": {"400": "", "403": "", "404": ""}, "schema": {"DailyRecord": {"id": 1, "attendance": "present|absent", "entries": [{"id": 1, "kind": "new|review", "start_surah": 2, "start_ayah": 1, "end_surah": 2, "end_ayah": 5, "rating": "excellent|good|repeat"}], "updated_at": "ISO"}}, "traces": ["US-4", "AC-4.1"]},
+      {"id": "R2", "method": "PUT", "path": "/api/students/:id/daily/:date", "auth": "teacher of student's halaqa", "request": {"attendance": "present|absent", "entries": [{"kind": "new|review", "start_surah": 2, "start_ayah": 1, "end_surah": 2, "end_ayah": 5, "rating": "excellent|good|repeat"}]}, "response": {"200": {"record": "DailyRecord", "created": false}}, "errors": {"400": "VALIDATION with field: start after end (AC-1.2), ayah exceeds surah count naming value (AC-1.3), missing rating (AC-3.2), duplicate/bad enum", "403": "not own halaqa, or guardian", "404": "student", "409": "DATE_LOCKED when date != today Cairo (AR4)"}, "note": "Idempotent upsert: whole-record replace in one transaction, so retries never duplicate (error_cases network drop). Absent + entries allowed; response flags absent_with_entries true. Empty entries means none for review (AC-2.2). Writes audit_log 'record.save'.", "traces": ["FR-1", "FR-2", "FR-3", "FR-4", "FR-5", "NFR-5"]},
+
+      {"id": "P1", "method": "GET", "path": "/api/me/students", "auth": "guardian", "response": {"200": {"students": [{"id": 1, "full_name": "string", "halaqa_name": "string"}]}}, "errors": {"401": "", "403": "non-guardian"}},
+      {"id": "P2", "method": "GET", "path": "/api/students/:id/progress", "auth": "guardian (linked only) | teacher (own halaqa) | director", "query": {"days": "fixed 30, param ignored"}, "response": {"200": {"student": {"id": 1, "full_name": "string"}, "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "days": [{"date": "YYYY-MM-DD", "attendance": "present|absent", "entries": ["Entry"]}], "totals": {"present": 0, "absent": 0, "new_ayat": 0, "review_ayat": 0, "ratings": {"excellent": 0, "good": 0, "repeat": 0}}, "empty": false}}, "errors": {"401": "", "403": "not linked (same body whether student exists or not)", "404": ""}, "note": "Empty window returns 200 with empty:true (AC-6.2).", "traces": ["US-6", "FR-7", "FR-8"]},
+
+      {"id": "M1", "method": "GET", "path": "/api/reports/monthly", "auth": "director", "query": {"month": "YYYY-MM"}, "response": {"200": {"month": "YYYY-MM", "partial": false, "halaqat": [{"halaqa_id": 1, "name": "string", "teacher": "string", "new_ayat": 0, "review_ayat": 0, "ratings": {"excellent": 0, "good": 0, "repeat": 0}, "attendance_rate": 0.0, "present": 0, "absent": 0, "empty": true}]}}, "errors": {"400": "bad month", "403": ""}, "traces": ["US-7", "AC-7.3"]},
+      {"id": "M2", "method": "GET", "path": "/api/reports/monthly/:halaqaId", "auth": "director | teacher own halaqa (read)", "query": {"month": "YYYY-MM"}, "response": {"200": {"month": "YYYY-MM", "partial": false, "halaqa": {"id": 1, "name": "string"}, "totals": "same fields as M1 item", "students": [{"student_id": 1, "full_name": "string", "new_ayat": 0, "review_ayat": 0, "ratings": {"excellent": 0, "good": 0, "repeat": 0}, "present": 0, "absent": 0}]}}, "errors": {"400": "", "403": "", "404": ""}, "note": "Uses daily_records.halaqa_id snapshot so mid-month moves keep old halaqa entries. attendance_rate = present/(present+absent), null if no records.", "traces": ["FR-9", "AC-7.1", "AC-7.2"]},
+
+      {"id": "X1", "method": "GET", "path": "/api/health", "auth": "none", "response": {"200": {"status": "ok", "db": "ok"}}, "errors": {"503": "db unreachable"}, "note": "Monitoring probe (NFR-4); no data returned."},
+      {"id": "X2", "method": "GET", "path": "/api/quran/surahs", "auth": "teacher", "response": {"200": {"surahs": [{"n": 1, "name_ar": "string", "ayat": 7}]}}, "errors": {"401": "", "403": ""}, "note": "Feeds surah/ayah pickers in the UI."}
+    ],
+    "ayah_count_rule": "absolute index = sum(ayat of prior surahs) + ayah; start_index <= end_index required; ayah_count = end_index - start_index + 1.",
+    "role_matrix": {
+      "teacher": ["H1 own", "S1 own", "R1", "R2", "P2 own halaqa", "M2 own halaqa read", "X2", "A1,A3,A4"],
+      "director": ["all admin endpoints (H*,U*,S*,G*)", "R1 read", "P2", "M1", "M2", "A1,A3,A4"],
+      "guardian": ["P1", "P2 linked only", "A2,A3,A4"]
+    }
+  },
+  "security": {
+    "auth": "Two login paths (staff username/password, guardian mobile/code) into the same session table; opaque 32-byte random token, only its SHA-256 stored; cookie HttpOnly + SameSite=Strict + Secure (prod).",
+    "hashing": "scrypt (N=16384, r=8, p=1) with 16-byte random salt per secret; timingSafeEqual compare. Guardian code 10 chars, ~50 bits entropy, issued by server.",
+    "lockout": "5 failed attempts per identifier (mobile or username) in 15 min => 429 for 15 min; counted from login_attempts; blocks logged to audit_log (AC-5.2). Additional per-IP cap 30 failures/15 min.",
+    "sessions": "30 min sliding idle expiry (NFR-2); purge expired on boot and hourly; guardian code rotate/disable and user deactivate delete sessions at once.",
+    "authorization": "Centralized guards: requireRole(...) and canAccessStudent(actor, studentId) used by every student-scoped route; default deny. Teacher scope by halaqat.teacher_id; guardian scope by student_guardians.",
+    "validation": "Every endpoint validates types, lengths, enums; unknown JSON keys rejected; all SQL via prepared statements with bound params (no string concatenation); body limit 64 KB; mobile normalized (strip spaces, +20/0020 prefix, add leading 0) to ^01[0125][0-9]{8}$.",
+    "headers": "Content-Security-Policy default-src 'self' (no inline script, no third-party), X-Content-Type-Options nosniff, Referrer-Policy no-referrer, X-Frame-Options DENY, Cache-Control no-store on /api, HSTS when behind HTTPS.",
+    "privacy": "No analytics/CDN/external fonts (NFR-3); logs never contain codes, passwords, tokens or full request bodies; audit_log retained 90 days (NFR-10), data retention placeholder per OQ-7.",
+    "secrets": "Env vars only; no secret in repo. Required: PORT, DB_PATH, SESSION_SECRET (>=32 chars, used for HMAC of login-attempt identifiers and CSRF nonce), COOKIE_SECURE, HOST_ORIGIN, TZ_NAME (default Africa/Cairo), BACKUP_DIR. Seed uses SEED_DIRECTOR_USER and SEED_DIRECTOR_PASSWORD from env (never committed). .env.example lists names only.",
+    "backup": "scripts/backup.js uses VACUUM INTO dated file; devops schedules daily (RPO <= 24h, NFR-5); restore = copy file back with server stopped."
+  },
+  "frontend": {
+    "screens": [
+      "login (tabs: staff / guardian)",
+      "teacher: halaqa daily roster (date today) -> student daily form (attendance toggle, new/review entry rows with surah/ayah pickers and 3 rating buttons with text+icon not color only)",
+      "guardian: student list -> 30-day progress",
+      "director: monthly report list -> halaqa report; admin: halaqat, teachers, students, guardians + code issue/rotate/disable (code shown once in a modal)"
+    ],
+    "rules": "dir=rtl lang=ar on html; base font 16px+; targets >= 44px; mobile-first 320px+; no horizontal scroll; keep form state on failed save with retry message; hash-based router; all fetches through js/api.js which maps 401 to login screen preserving form state.",
+    "rating_not_color_only": "each rating has label text and a distinct symbol (NFR-6)."
+  },
+  "repo_layout": {
+    "root": "projects/P-003/workspace/",
+    "tree": [
+      "package.json (no dependencies; scripts: start, test; engines node >=22)",
+      "start.cmd  (set env defaults, node server/index.js)",
+      "test.cmd   (node --test tests/)",
+      "seed.cmd   (node scripts/seed.js)",
+      "backup.cmd (node scripts/backup.js)",
+      ".env.example (names only)",
+      "server/index.js, router.js, config.js, db.js, auth.js, validate.js, quran.js, time.js, audit.js",
+      "server/routes/*.js, server/services/*.js",
+      "server/data/surahs.json",
+      "server/migrations/001_init.sql",
+      "public/index.html, public/css/app.css, public/js/*.js, public/js/views/*.js",
+      "scripts/seed.js, scripts/backup.js",
+      "tests/unit/*.test.js (validate, quran, time, auth hashing)",
+      "tests/api/*.test.js (start server on random port with temp DB; role matrix, AC-6.3 leak test, lockout, upsert idempotency)",
+      "README.md (run on Windows via .cmd, env vars)"
+    ],
+    "ownership": {"database": "server/migrations/, server/db.js, scripts/seed.js, scripts/backup.js, server/data/surahs.json", "backend": "server/ (rest), tests/", "frontend": "public/", "devops": "*.cmd, .env.example, README.md, hosting/TLS/backup schedule"}
+  },
+  "code_standards": [
+    "ES modules (type: module), async only where needed (node:sqlite is sync), 'use strict' semantics.",
+    "No dependency may be added; any require of a non-node: module fails review.",
+    "Handlers thin; SQL only in services/; all SQL parameterized.",
+    "Errors thrown as AppError(status, code, message_ar, field); one place maps to envelope.",
+    "User-facing strings Arabic, in one module (server/messages.js and public/js/i18n.js); code, comments, logs English.",
+    "Dates: store Cairo date strings via time.js only; never new Date() local parsing in handlers.",
+    "Each AC in spec has at least one test; tests use temp DB, no shared state.",
+    "Max function ~50 lines; no secrets or PII in logs; 2-space indent, semicolons, camelCase JS, snake_case DB/JSON."
+  ],
+  "payment_gateway": "Not applicable: no payment gateway proposed by finance for this project and none in spec (A8: no integrations).",
+  "adrs": [
+    {"id": "ADR-1", "decision": "Node stdlib + node:sqlite, no framework or npm packages", "reason": "Company hard constraint; load (300 students) is trivial for SQLite (NFR-9, NFR-1).", "traces": ["NFR-1", "NFR-9"]},
+    {"id": "ADR-2", "decision": "Server-side sessions in SQLite with opaque cookie token instead of JWT", "reason": "Immediate revocation on code rotate/disable (FR-11, AC-9.3) and 30-min idle expiry (NFR-2) are simple with DB sessions; JWT needs a deny-list.", "traces": ["FR-11", "NFR-2"]},
+    {"id": "ADR-3", "decision": "scrypt via node:crypto for passwords and guardian codes", "reason": "Only memory-hard KDF in stdlib; satisfies one-way hash requirement.", "traces": ["NFR-2"]},
+    {"id": "ADR-4", "decision": "Daily record saved as whole-record PUT upsert keyed by (student, date)", "reason": "Retry-safe, no duplicates, simple client state (NFR-5, edge case second save).", "traces": ["FR-5", "NFR-5"]},
+    {"id": "ADR-5", "decision": "Store halaqa_id snapshot on each daily_record plus student_halaqa_history", "reason": "Monthly report keeps old halaqa entries after a move (edge case).", "traces": ["FR-9"]},
+    {"id": "ADR-6", "decision": "Plain HTML/CSS/JS ES modules, hash router, no build step", "reason": "Company constraint; Windows .cmd run; CSP without inline scripts.", "traces": ["FR-12", "FR-13"]},
+    {"id": "ADR-7", "decision": "TLS terminated outside Node (reverse proxy / host)", "reason": "HTTPS required (NFR-2) but cert management is hosting-specific and Node stdlib TLS adds ops burden; hosting choice deferred to devops, no cost committed.", "traces": ["NFR-2"]},
+    {"id": "ADR-8", "decision": "Monthly report is an on-screen JSON-backed view in v1; print via browser print stylesheet; no PDF generation", "reason": "OQ-3 open; PDF needs a library which the zero-dependency rule forbids. Revisit after owner answers OQ-3.", "traces": ["FR-9", "OQ-3"]},
+    {"id": "ADR-9", "decision": "Surah ayah counts as bundled static JSON, validated against total 6236", "reason": "No external data source (A8); needed for AC-1.3.", "traces": ["FR-1"]},
+    {"id": "ADR-10", "decision": "Staff accounts (username/password) managed by director; first director via seed script", "reason": "Spec requires teacher/director roles but defines no staff auth; simplest consistent with guardian model (AR1).", "traces": ["FR-10"]}
+  ],
+  "risks": [
+    "node:sqlite is still flagged experimental in some Node 22 versions; pin Node >= 22.5 and wrap DB access in db.js so it can be swapped.",
+    "Hosting with HTTPS and daily backups is not yet chosen; devops must decide before any real use (NFR-2, NFR-5).",
+    "G2 schedule approval is still pending in plan.json; this architecture assumes full scope F1-F8."
+  ],
+  "approval": {"needed": false, "note": "No costly or hard-to-reverse decision made here; hosting is deferred to devops."}
+}

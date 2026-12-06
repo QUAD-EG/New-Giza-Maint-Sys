@@ -1,0 +1,30 @@
+{
+  "project_id": "P-003",
+  "mode": "launch",
+  "generated_at": "2026-12-06T15:03:26Z",
+  "note_ar": "مشروع اختبار داخلي. مفيش عميل حقيقي ولا رد من حد. الـ lead ده مأخوذ من intake/brief.json وفيه اسم العميل مش متحدد.",
+  "leads": [
+    {
+      "id": "P003-L001",
+      "channel": "internal_test (no reply channel)",
+      "received_at": "2026-12-06T15:03:26Z",
+      "class": "inquiry",
+      "need_summary_ar": "دار تحفيظ قرآن صغيرة في الجيزة محتاجة ويب أبلكيشن بالعربي لتسجيل الحفظ والمراجعة والتقييم والحضور، ولي الأمر يتابع ابنه، والمدير يطلع تقرير شهري. الميزانية مش متحددة، والتسليم المطلوب خلال شهر.",
+      "quote_ref": "finance/quote.json (66,000 EGP, needs_approval)",
+      "discount": null,
+      "stage": "offer_drafted",
+      "next_step": "المالك يراجع العرض ويرد على سؤالين: 'خلال شهر' بالتقويم ولا بأيام عمل، وتكلفة يوم الشغل. بعدين account-manager يجهز الخطوة الجاية.",
+      "owner_approval": true,
+      "outreach_draft": null
+    }
+  ],
+  "outreach": {
+    "planned_today": 0,
+    "drafts_written": 0,
+    "reason": "مشروع اختبار داخلي، مفيش prospects حقيقيين. لا رسائل outreach."
+  },
+  "deal_log": {
+    "file": null,
+    "reason": "مفيش discount ولا عميل بيرد. لو اتقبل العرض يتسجل في sales/deals/."
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "project_id": "P-003",
+  "mode": "invoice",
+  "document_status": "draft",
+  "invoice_number": "UNISSUED-DRAFT (no number assigned)",
+  "draft_date": "2026-12-06",
+  "client": "UNKNOWN (internal test project, no client record in files)",
+  "currency": "EGP",
+  "source_quote": "finance/quote.json",
+  "source_quote_status": "needs_approval (quote not yet approved by owner)",
+  "service": {
+    "id": "web-app-medium",
+    "name_ar": "Web app متوسط",
+    "listed_price": 60000,
+    "min_price": 45000
+  },
+  "items": [
+    {"type": "base", "id": "web-app-medium", "name_ar": "Web app متوسط", "amount": 60000},
+    {"type": "addon", "id": "extra-language-rtl", "name_ar": "دعم لغة إضافية / RTL (+10%)", "percent": 10, "base": 60000, "amount": 6000}
+  ],
+  "subtotal": 66000,
+  "discounts": [],
+  "discount_total": 0,
+  "total": 66000,
+  "payment_split": [
+    {"milestone_ar": "50% مقدم عند الموافقة على عرض السعر", "percent": 50, "amount": 33000, "status": "pending"},
+    {"milestone_ar": "50% عند التسليم", "percent": 50, "amount": 33000, "status": "pending"}
+  ],
+  "amount_paid_recorded": "NONE_RECORDED",
+  "payment_status": "unpaid (no payment recorded; never mark as paid from this draft)",
+  "due_date": "UNKNOWN (milestone-based terms, no calendar date in quote)",
+  "payment_gateway": "not required (no payments in scope)",
+  "not_included": [
+    "SMS/إشعارات",
+    "مدفوعات",
+    "شهادات",
+    "تطبيق موبايل native",
+    "استيراد بيانات قديمة",
+    "صيانة شهرية (monthly-maintenance) غير مطلوبة حالياً"
+  ],
+  "open_items": [
+    "rush-delivery: غير مطبق في المسودة. لو المالك قرر إن 'خلال شهر' أقصر من نص المدة (28 يوم) يبقى +30% على 60,000 = +18,000 جنيه، والإجمالي يتغيّر (مثال: 84,000 لو اتطبق مع RTL). القرار للمالك.",
+    "عرض السعر نفسه لسه مش معتمد؛ الفاتورة لازم تتحدث لو السعر اتغيّر قبل الاعتماد.",
+    "بيانات العميل والرقم الضريبي وتاريخ الاستحقاق غير موجودة في الملفات."
+  ],
+  "qa_note": "qa/report.json (run_at 2026-12-06T14:57:10Z) بيسجل 43 اختبار: 42 pass و1 fail (TC-FR10-02, owner backend). تعليق المالك 'QA 43/43 بعد إصلاح backend' مش متسجل في الملف ده. المسودة مش بتعتمد على نتيجة QA، لكن تسليم الدفعة الثانية مرتبط بيها.",
+  "needs_approval": true,
+  "approval_reason": "مسودة الفاتورة محتاجة موافقتك قبل أي خطوة. الإجمالي 66,000 جنيه (Web app متوسط 60,000 + RTL 6,000)، ومبنية على عرض سعر لسه مش معتمد. مفيش خصم ومفيش دفعة مسجلة. الفاتورة متتعملش 'مدفوعة' من هنا. المشروع اختبار داخلي، والمسودة متتبعتش.",
+  "summary_ar": "مسودة فاتورة P-003 جاهزة: 66,000 جنيه (Web app متوسط 60,000 + RTL 6,000)، مفيش خصم، والدفع على دفعتين 33,000 + 33,000.\nالمسودة مبنية على عرض سعر لسه مش معتمد، ومحتاج تقرر لو 'خلال شهر' بيتحسب rush-delivery (+18,000) قبل ما نثبّت الرقم.\nمفيش رقم فاتورة ولا تاريخ استحقاق ولا دفعة مسجلة، والتكلفة UNKNOWN."
+}

@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نموذج أولي - متابعة الحلقات (P-003)</title>
+<style>
+:root{--primary:#0B5D4B;--primary-d:#084A3C;--bg:#F5F7F6;--surface:#FFFFFF;--text:#1B1F1D;--muted:#56615B;--border:#C9D1CD;--focus:#1D4ED8;--err:#B42318;--warn-bg:#FEF3C7;--warn-tx:#78350F;--ok-bg:#DCFCE7;--ok-tx:#14532D;--good-bg:#DBEAFE;--good-tx:#1E3A8A;--redo-bg:#FEE2E2;--redo-tx:#7F1D1D;--abs-bg:#E5E7EB;--abs-tx:#374151;--r:12px;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:Tahoma,"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.6;color:var(--text);background:var(--bg)}
+.skip{position:absolute;inset-inline-start:var(--s2);top:-100px;background:var(--surface);padding:var(--s2) var(--s3);border-radius:8px;z-index:10}
+.skip:focus{top:var(--s2)}
+header.app{background:var(--primary);color:#fff;padding:var(--s3) var(--s4)}
+header.app h2{margin:0;font-size:18px}
+.banner{background:var(--warn-bg);color:var(--warn-tx);padding:var(--s2) var(--s4);font-size:14px}
+.demo-nav{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s3) var(--s4);background:var(--surface);border-bottom:1px solid var(--border)}
+.demo-nav button{min-height:44px;padding:var(--s2) var(--s3);border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.demo-nav button[aria-current="page"]{background:var(--primary);color:#fff;border-color:var(--primary)}
+main{max-width:960px;margin:0 auto;padding:var(--s4)}
+h1{font-size:24px;margin:var(--s4) 0 var(--s2)}
+h2{font-size:18px;margin:var(--s5) 0 var(--s2)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:var(--s4);margin-bottom:var(--s3)}
+.muted{color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--s2) var(--s5);border:0;border-radius:var(--r);background:var(--primary);color:#fff;font:inherit;font-weight:bold;cursor:pointer;width:100%}
+.btn:hover{background:var(--primary-d)}
+.btn.sec{background:var(--surface);color:var(--primary);border:2px solid var(--primary)}
+.btn.small{width:auto;min-height:44px}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.link{min-height:44px;padding:var(--s2);background:none;border:0;color:var(--primary);font:inherit;text-decoration:underline;cursor:pointer}
+.field{display:flex;flex-direction:column;gap:var(--s1);margin-bottom:var(--s4)}
+label{font-weight:bold}
+input,select{min-height:44px;padding:var(--s2) var(--s3);border:1px solid #6B756F;border-radius:8px;font:inherit;background:#fff;color:var(--text);width:100%}
+small.hint{color:var(--muted);font-size:14px}
+.err{color:var(--err);font-weight:bold;margin:0;font-size:14px}
+.alert{padding:var(--s3);border-radius:8px;border:1px solid var(--err);background:#FEF2F2;color:#7F1D1D;margin-bottom:var(--s4)}
+.alert.warn{border-color:#B45309;background:var(--warn-bg);color:var(--warn-tx)}
+.alert.ok{border-color:#166534;background:var(--ok-bg);color:var(--ok-tx)}
+.chip{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);border-radius:999px;font-size:14px;font-weight:bold;min-height:32px}
+.r-ex{background:var(--ok-bg);color:var(--ok-tx)}
+.r-gd{background:var(--good-bg);color:var(--good-tx)}
+.r-rd{background:var(--redo-bg);color:var(--redo-tx)}
+.p-ab{background:var(--abs-bg);color:var(--abs-tx)}
+.p-pr{background:var(--ok-bg);color:var(--ok-tx)}
+.seg{display:flex;gap:var(--s2)}
+.seg button{flex:1;min-height:44px;border:2px solid var(--border);border-radius:var(--r);background:var(--surface);font:inherit;font-weight:bold;cursor:pointer;color:var(--text)}
+.seg button[aria-pressed="true"]{border-color:var(--primary);background:var(--primary);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--s3)}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:var(--s3);text-align:center}
+.stat strong{display:block;font-size:24px;color:var(--primary)}
+ul.plain{list-style:none;padding:0;margin:0}
+ul.plain>li{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:var(--s3) var(--s4);margin-bottom:var(--s3);display:flex;flex-wrap:wrap;gap:var(--s2);justify-content:space-between;align-items:center}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+details{background:var(--surface);border:1px dashed #6B756F;border-radius:var(--r);padding:var(--s3) var(--s4);margin-top:var(--s5)}
+summary{cursor:pointer;font-weight:bold;min-height:44px;display:flex;align-items:center}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:var(--s3) 0;border-top:1px solid var(--border)}
+@media (min-width:768px){
+  .stats{grid-template-columns:repeat(4,1fr)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s4)}
+  main{padding:var(--s6)}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">تخطي إلى المحتوى</a>
+<header class="app"><h2>متابعة الحلقات</h2></header>
+<div class="banner" role="note">نموذج أولي داخلي للمراجعة والموافقة قبل التطوير. كل البيانات تجريبية، والأسماء وهمية، ولا يوجد اتصال بأي خادم.</div>
+
+<nav class="demo-nav" aria-label="شاشات النموذج الأولي">
+  <button data-go="S01">S01 دخول ولي الأمر</button>
+  <button data-go="S02">S02 الطلاب المرتبطين</button>
+  <button data-go="S03">S03 تقدم 30 يوم</button>
+  <button data-go="S04">S04 حضور الحلقة</button>
+  <button data-go="S05">S05 تسجيل اليوم</button>
+  <button data-go="S06">S06 تقارير الحلقات</button>
+  <button data-go="S07">S07 تقرير حلقة</button>
+  <button data-go="S08">S08 الطلاب والروابط</button>
+  <button data-go="S09">S09 أكواد الدخول</button>
+  <button data-go="S10">S10 دخول الموظفين</button>
+</nav>
+
+<main id="main" tabindex="-1">
+
+<!-- S01 -->
+<section id="S01" aria-labelledby="t01" hidden>
+  <h1 id="t01" tabindex="-1">دخول ولي الأمر</h1>
+  <p class="muted">أدخل رقم الموبايل والكود اللي أعطاهولك المركز. مفيش تسجيل حساب جديد.</p>
+  <div class="card">
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="mob">رقم الموبايل</label>
+        <input id="mob" type="tel" inputmode="tel" autocomplete="username" dir="ltr" aria-describedby="mob-h mob-err">
+        <small id="mob-h" class="hint">مثال: 01xxxxxxxxx. المسافات و+20 مقبولة.</small>
+        <p id="mob-err" class="err" hidden></p>
+      </div>
+      <div class="field">
+        <label for="code">كود الدخول</label>
+        <input id="code" type="password" autocomplete="current-password" dir="ltr" aria-describedby="code-err">
+        <p id="code-err" class="err" hidden></p>
+        <div><button type="button" class="link" id="togglePw" aria-controls="code" aria-pressed="false">إظهار الكود</button></div>
+      </div>
+      <div id="loginMsg" role="alert" class="alert" hidden></div>
+      <button class="btn" type="submit">دخول</button>
+    </form>
+  </div>
+  <details>
+    <summary>حالات الرسائل (للمراجعة)</summary>
+    <ul>
+      <li>خطأ عام: "رقم الموبايل أو الكود غير صحيح." (نفس الرسالة للكود الغلط والكود الموقوف)</li>
+      <li>قفل مؤقت: "تم إيقاف المحاولات مؤقتاً. حاول بعد 15 دقيقة."</li>
+      <li>تنبيه المركز: "لو محتاج مساعدة، تواصل مع المركز."</li>
+      <li>فشل الشبكة: "تعذر الاتصال. تأكد من الإنترنت وحاول تاني."</li>
+    </ul>
+  </details>
+  <p><button class="link" data-go="S10">دخول الموظفين (مؤقت)</button></p>
+</section>
+
+<!-- S02 -->
+<section id="S02" aria-labelledby="t02" hidden>
+  <h1 id="t02" tabindex="-1">طلابي</h1>
+  <p class="muted">اختار الطالب عشان تشوف تقدمه آخر 30 يوم.</p>
+  <ul class="plain" aria-label="قائمة الطلاب المرتبطين">
+    <li><div><strong>الطالب (1)</strong><br><span class="muted">حلقة الفجر - الأستاذ (أ)</span></div><button class="btn small sec" data-go="S03">عرض التقدم</button></li>
+    <li><div><strong>الطالب (2)</strong><br><span class="muted">حلقة العصر - الأستاذ (ب)</span></div><button class="btn small sec" data-go="S03">عرض التقدم</button></li>
+  </ul>
+  <button class="link" data-go="S01">خروج</button>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>فارغ: "مفيش طلاب مرتبطين بحسابك. تواصل مع المركز."</li>
+      <li>تحميل: هياكل رمادية بدل القائمة، والشاشة مش بتقفز.</li>
+      <li>خطأ: "تعذر تحميل البيانات." مع زرار "حاول تاني".</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S03 -->
+<section id="S03" aria-labelledby="t03" hidden>
+  <h1 id="t03" tabindex="-1">تقدم الطالب (1)</h1>
+  <p class="muted">آخر 30 يوم: من 7 نوفمبر إلى 6 ديسمبر 2026 (توقيت القاهرة)</p>
+  <section aria-labelledby="tot">
+    <h2 id="tot">الإجمالي</h2>
+    <div class="stats">
+      <div class="stat"><strong>12</strong>آيات حفظ جديد</div>
+      <div class="stat"><strong>30</strong>آيات مراجعة</div>
+      <div class="stat"><strong>18 / 4 / 2</strong>ممتاز / جيد / يحتاج إعادة</div>
+      <div class="stat"><strong>21 / 2</strong>حاضر / غائب</div>
+    </div>
+  </section>
+  <h2>التفاصيل اليومية</h2>
+  <ol class="plain">
+    <li class="card" style="display:block">
+      <div class="row"><strong>الأحد 6 ديسمبر</strong><span class="chip p-pr">حاضر</span></div>
+      <p>حفظ: البقرة 1 إلى 5 <span class="chip r-ex">ممتاز</span></p>
+      <p>مراجعة: الفاتحة 1 إلى 7 <span class="chip r-gd">جيد</span></p>
+    </li>
+    <li class="card" style="display:block">
+      <div class="row"><strong>السبت 5 ديسمبر</strong><span class="chip p-ab">غائب</span></div>
+      <p class="muted">لا يوجد تسجيل حفظ لهذا اليوم.</p>
+    </li>
+  </ol>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>فارغ (AC-6.2): "مفيش تسجيلات في آخر 30 يوم لهذا الطالب." وده مش خطأ.</li>
+      <li>ممنوع (AC-6.3): "مش مسموح لك تشوف بيانات الطالب ده." من غير أي تلميح إن الطالب موجود.</li>
+      <li>تحميل وخطأ: نفس نمط S02.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S04 -->
+<section id="S04" aria-labelledby="t04" hidden>
+  <h1 id="t04" tabindex="-1">حضور حلقة الفجر</h1>
+  <p class="muted">تاريخ اليوم: 6 ديسمبر 2026. كل طالب لازم يتحدد له حاضر أو غائب.</p>
+  <p id="attSummary" role="status" class="muted">لم يُحدد الحضور بعد: 0 من 3</p>
+  <ul class="plain" id="rosterList">
+    <li><strong>الطالب (1)</strong>
+      <div class="seg" role="group" aria-label="حضور الطالب (1)">
+        <button type="button" data-att aria-pressed="false">حاضر</button>
+        <button type="button" data-att aria-pressed="false">غائب</button>
+      </div></li>
+    <li><strong>الطالب (2)</strong>
+      <div class="seg" role="group" aria-label="حضور الطالب (2)">
+        <button type="button" data-att aria-pressed="false">حاضر</button>
+        <button type="button" data-att aria-pressed="false">غائب</button>
+      </div></li>
+    <li><strong>الطالب (3)</strong>
+      <div class="seg" role="group" aria-label="حضور الطالب (3)">
+        <button type="button" data-att aria-pressed="false">حاضر</button>
+        <button type="button" data-att aria-pressed="false">غائب</button>
+      </div></li>
+  </ul>
+  <div id="attMsg" role="alert" class="alert" hidden></div>
+  <div class="sticky"><button class="btn" id="attSave" type="button">حفظ الحضور</button></div>
+  <p><button class="link" data-go="S05">فتح تسجيل اليوم للطالب (1)</button></p>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>فارغ: "مفيش طلاب في الحلقة دي."</li>
+      <li>خطأ حفظ: "الحضور ما اتحفظش. اختياراتك لسه على الشاشة، حاول تاني."</li>
+      <li>نجاح: "تم حفظ حضور اليوم."</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S05 -->
+<section id="S05" aria-labelledby="t05" hidden>
+  <h1 id="t05" tabindex="-1">تسجيل اليوم - الطالب (1)</h1>
+  <p class="muted">6 ديسمبر 2026. التعديل متاح لنفس اليوم فقط.</p>
+  <form id="dayForm" novalidate>
+    <div class="card">
+      <h2 style="margin-top:0">الحفظ الجديد</h2>
+      <div class="grid2">
+        <div class="field">
+          <label for="ns">السورة من</label>
+          <select id="ns" aria-describedby="ns-err">
+            <option value="">اختر السورة</option>
+            <option value="1">الفاتحة</option><option value="2">البقرة</option><option value="3">آل عمران</option><option value="112">الإخلاص</option>
+          </select>
+          <input id="na" type="number" min="1" inputmode="numeric" aria-label="الآية من" placeholder="رقم الآية">
+        </div>
+        <div class="field">
+          <label for="ne">السورة إلى</label>
+          <select id="ne" aria-describedby="ne-err">
+            <option value="">اختر السورة</option>
+            <option value="1">الفاتحة</option><option value="2">البقرة</option><option value="3">آل عمران</option><option value="112">الإخلاص</option>
+          </select>
+          <input id="ea" type="number" min="1" inputmode="numeric" aria-label="الآية إلى" placeholder="رقم الآية">
+        </div>
+      </div>
+      <p id="ns-err" class="err" hidden></p>
+      <fieldset class="field" style="border:0;padding:0;margin:0">
+        <legend><strong>التقييم</strong></legend>
+        <div class="row" role="radiogroup" aria-describedby="rate-err">
+          <label class="chip r-ex"><input type="radio" name="rn" value="ex"> ممتاز</label>
+          <label class="chip r-gd"><input type="radio" name="rn" value="gd"> جيد</label>
+          <label class="chip r-rd"><input type="radio" name="rn" value="rd"> يحتاج إعادة</label>
+        </div>
+        <p id="rate-err" class="err" hidden></p>
+      </fieldset>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">المراجعة</h2>
+      <label class="row"><input type="checkbox" id="noRev"> لا توجد مراجعة اليوم</label>
+      <div class="grid2" id="revBox">
+        <div class="field"><label for="rs">مراجعة من</label><select id="rs"><option value="">اختر السورة</option><option value="1">الفاتحة</option><option value="2">البقرة</option></select></div>
+        <div class="field"><label for="rr">إلى (السورة والآية)</label><select id="rr"><option value="">اختر السورة</option><option value="1">الفاتحة</option><option value="2">البقرة</option></select></div>
+      </div>
+    </div>
+    <div id="dayMsg" role="alert" class="alert" hidden></div>
+    <div class="sticky"><button class="btn" type="submit">حفظ السجل</button></div>
+  </form>
+  <label class="row" style="margin-top:var(--s3)"><input type="checkbox" id="netFail"> محاكاة انقطاع الشبكة عند الحفظ</label>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>بداية بعد النهاية: "بداية الحفظ لازم تكون قبل النهاية. ما اتحفظش حاجة."</li>
+      <li>آية أكبر من عدد السورة: "آية 300 غير موجودة في البقرة (عددها 286)." يحدد الحقل.</li>
+      <li>حفظ من غير تقييم: "اختر تقييم لهذا الإدخال."</li>
+      <li>انقطاع: "ما اتحفظش السجل. بياناتك لسه هنا، حاول تاني." والمحاولة التانية ما تعملش سجل مكرر.</li>
+      <li>غائب مع حفظ: تحذير "الطالب غائب. الحفظ هيتسجل ويظهر كعلامة." (قرار يحتاج موافقة)</li>
+      <li>نجاح: "تم حفظ سجل اليوم."</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S06 -->
+<section id="S06" aria-labelledby="t06" hidden>
+  <h1 id="t06" tabindex="-1">تقارير الحلقات الشهرية</h1>
+  <div class="field" style="max-width:320px">
+    <label for="month">الشهر</label>
+    <input id="month" type="month" value="2026-11" dir="ltr">
+  </div>
+  <ul class="plain" aria-label="قائمة الحلقات">
+    <li><strong>حلقة الفجر</strong><button class="btn small sec" data-go="S07">فتح التقرير</button></li>
+    <li><strong>حلقة العصر</strong><button class="btn small sec" data-go="S07">فتح التقرير</button></li>
+    <li><strong>حلقة المغرب</strong><button class="btn small sec" data-go="S07">فتح التقرير</button></li>
+  </ul>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>الشهر الحالي غير مكتمل: علامة "جزئي - حتى اليوم" (edge case).</li>
+      <li>فارغ: قائمة الحلقات تظهر دايماً، والتقرير نفسه هو اللي يعرض "مفيش بيانات".</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S07 -->
+<section id="S07" aria-labelledby="t07" hidden>
+  <h1 id="t07" tabindex="-1">تقرير حلقة الفجر - نوفمبر 2026</h1>
+  <p class="chip r-gd" style="margin:0">جزئي - حتى تاريخ اليوم</p>
+  <h2>الملخص</h2>
+  <div class="stats">
+    <div class="stat"><strong>48</strong>آيات حفظ جديد</div>
+    <div class="stat"><strong>96</strong>آيات مراجعة</div>
+    <div class="stat"><strong>70%</strong>نسبة الحضور</div>
+    <div class="stat"><strong>12 / 5 / 3</strong>ممتاز / جيد / يحتاج إعادة</div>
+  </div>
+  <details open>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>حلقة بدون تسجيلات في الشهر: الأرقام صفر، ورسالة "مفيش تسجيلات للحلقة دي في الشهر ده."</li>
+      <li>الأرقام في المثال وهمية.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S08 -->
+<section id="S08" aria-labelledby="t08" hidden>
+  <h1 id="t08" tabindex="-1">الطلاب والروابط بولي الأمر</h1>
+  <div class="card">
+    <h2 style="margin-top:0">إضافة طالب</h2>
+    <form id="addStu" novalidate>
+      <div class="field"><label for="sn">اسم الطالب</label><input id="sn" type="text" autocomplete="off"></div>
+      <div class="field"><label for="sh">الحلقة</label><select id="sh"><option>حلقة الفجر</option><option>حلقة العصر</option><option>حلقة المغرب</option></select></div>
+      <div class="field"><label for="sg">موبايل ولي الأمر</label><input id="sg" type="tel" inputmode="tel" dir="ltr" aria-describedby="sg-h"><small id="sg-h" class="hint">ممكن تضيف أكتر من ولي أمر. لازم الموبايل يكون مسجل عند المركز.</small></div>
+      <button class="btn small" type="submit">حفظ الطالب</button>
+    </form>
+  </div>
+  <h2>الطلاب الحاليين</h2>
+  <ul class="plain">
+    <li><span>الطالب (1) - حلقة الفجر - أولياء: 2</span><button class="btn small sec">تعديل الروابط</button></li>
+    <li><span>الطالب (2) - حلقة العصر - أولياء: 1</span><button class="btn small sec">تعديل الروابط</button></li>
+  </ul>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>موبايل غير مسجل: "الموبايل ده مش مسجل. سجله الأول ثم اربطه بالطالب."</li>
+      <li>نجاح: "تم حفظ الطالب والروابط."</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S09 -->
+<section id="S09" aria-labelledby="t09" hidden>
+  <h1 id="t09" tabindex="-1">أكواد دخول أولياء الأمور</h1>
+  <ul class="plain">
+    <li><span><strong dir="ltr">01xxxxxxxxx</strong><br><span class="chip p-pr">فعّال</span></span><span class="row"><button class="btn small sec">تدوير الكود</button><button class="btn small sec">إيقاف</button></span></li>
+    <li><span><strong dir="ltr">01yyyyyyyyy</strong><br><span class="chip p-ab">موقوف</span></span><span class="row"><button class="btn small sec">إصدار كود جديد</button></span></li>
+  </ul>
+  <div class="alert warn" role="status">
+    <strong>الكود يظهر مرة واحدة بس.</strong> انسخه وسلمه لولي الأمر. بعد ما تقفل الرسالة، المركز ما يقدرش يعرضه تاني (مخزن بشكل مشفر).
+    <p style="margin:var(--s2) 0 0">مثال للعرض: XXXX-XXXX (مش كود حقيقي)</p>
+  </div>
+  <details>
+    <summary>حالات الشاشة (للمراجعة)</summary>
+    <ul>
+      <li>موبايل غير مسجل: "لازم الولي يتسجل الأول قبل إصدار الكود."</li>
+      <li>تدوير أو إيقاف: "الكود القديم وقف فوراً." ويتسجل في السجل.</li>
+    </ul>
+  </details>
+</section>
+
+<!-- S10 -->
+<section id="S10" aria-labelledby="t10" hidden>
+  <h1 id="t10" tabindex="-1">دخول الموظفين (مؤقت)</h1>
+  <div class="alert warn">طريقة دخول المعلمين والمدير لم تتحدد في المواصفة. الشاشة دي placeholder لحد ما المالك يوافق.</div>
+  <div class="card">
+    <form novalidate>
+      <div class="field"><label for="su">البريد أو الموبايل</label><input id="su" type="text" autocomplete="username" dir="ltr"></div>
+      <div class="field"><label for="sp">كلمة السر</label><input id="sp" type="password" autocomplete="current-password" dir="ltr"></div>
+      <button class="btn" type="button" data-go="S04">دخول</button>
+    </form>
+  </div>
+  <p><button class="link" data-go="S01">دخول ولي الأمر</button></p>
+</section>
+
+</main>
+
+<script>
+(function () {
+  var sections = document.querySelectorAll('main > section');
+  function show(id) {
+    sections.forEach(function (s) { s.hidden = s.id !== id; });
+    document.querySelectorAll('.demo-nav button').forEach(function (b) {
+      if (b.dataset.go === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    var h = document.getElementById('t' + id.slice(1));
+    if (h) h.focus();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-go]').forEach(function (el) {
+    el.addEventListener('click', function () { show(el.dataset.go); });
+  });
+  show('S01');
+
+  function setErr(el, msg) { el.textContent = msg; el.hidden = !msg; }
+
+  // S01 login with mobile normalization
+  function normalize(v) {
+    var s = v.replace(/[\s\-]/g, '');
+    if (s.indexOf('+20') === 0) s = '0' + s.slice(3);
+    else if (s.indexOf('0020') === 0) s = '0' + s.slice(4);
+    else if (/^1[0-9]{9}$/.test(s)) s = '0' + s;
+    return s;
+  }
+  var mob = document.getElementById('mob'), code = document.getElementById('code');
+  document.getElementById('togglePw').addEventListener('click', function () {
+    var show = code.type === 'password';
+    code.type = show ? 'text' : 'password';
+    this.textContent = show ? 'إخفاء الكود' : 'إظهار الكود';
+    this.setAttribute('aria-pressed', String(show));
+  });
+  document.getElementById('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var n = normalize(mob.value);
+    var okMob = /^01[0-9]{9}$/.test(n);
+    setErr(document.getElementById('mob-err'), okMob ? '' : 'رقم الموبايل غير صحيح. مثال: 01xxxxxxxxx');
+    setErr(document.getElementById('code-err'), code.value ? '' : 'اكتب كود الدخول.');
+    if (okMob && code.value) {
+      mob.value = n;
+      show('S02');
+    }
+  });
+
+  // S04 attendance
+  var attBtns = document.querySelectorAll('[data-att]');
+  function attUpdate() {
+    var groups = document.querySelectorAll('#rosterList .seg');
+    var set = 0;
+    groups.forEach(function (g) { if (g.querySelector('[aria-pressed="true"]')) set++; });
+    document.getElementById('attSummary').textContent = 'تم تحديد الحضور: ' + set + ' من ' + groups.length;
+  }
+  attBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var siblings = b.parentNode.querySelectorAll('[data-att]');
+      siblings.forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      attUpdate();
+    });
+  });
+  document.getElementById('attSave').addEventListener('click', function () {
+    var missing = 0;
+    document.querySelectorAll('#rosterList .seg').forEach(function (g) { if (!g.querySelector('[aria-pressed="true"]')) missing++; });
+    var box = document.getElementById('attMsg');
+    box.className = 'alert';
+    box.textContent = missing ? 'لسه في ' + missing + ' طالب من غير حضور. حدد الكل قبل الحفظ.' : 'تم حفظ حضور اليوم.';
+    if (missing) box.className = 'alert'; else box.className = 'alert ok';
+    box.hidden = false;
+  });
+
+  // S05 daily record validation
+  var ORDER = { '1': 7, '2': 286, '3': 200, '112': 4 };
+  var NAMES = { '1': 'الفاتحة', '2': 'البقرة', '3': 'آل عمران', '112': 'الإخلاص' };
+  document.getElementById('noRev').addEventListener('change', function () {
+    document.getElementById('revBox').hidden = this.checked;
+  });
+  document.getElementById('dayForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var ns = document.getElementById('ns').value, ne = document.getElementById('ne').value;
+    var na = parseInt(document.getElementById('na').value, 10), ea = parseInt(document.getElementById('ea').value, 10);
+    var nsErr = '', rateErr = '', msg = '';
+    var rate = document.querySelector('input[name="rn"]:checked');
+    if (ns) {
+      if (!ne || !na || !ea) nsErr = 'أكمل السورة والآية للحفظ الجديد.';
+      else if (na > ORDER[ns]) nsErr = 'الآية ' + na + ' غير موجودة في ' + NAMES[ns] + ' (عددها ' + ORDER[ns] + ').';
+      else if (ea > ORDER[ne]) nsErr = 'الآية ' + ea + ' غير موجودة في ' + NAMES[ne] + ' (عددها ' + ORDER[ne] + ').';
+      else if (parseInt(ns, 10) * 1000 + na > parseInt(ne, 10) * 1000 + ea) nsErr = 'بداية الحفظ لازم تكون قبل النهاية. ما اتحفظش حاجة.';
+      if (!rate) rateErr = 'اختر تقييم لهذا الإدخال.';
+    }
+    setErr(document.getElementById('ns-err'), nsErr);
+    setErr(document.getElementById('rate-err'), rateErr);
+    var box = document.getElementById('dayMsg');
+    if (nsErr || rateErr) { box.className = 'alert'; box.textContent = 'في خطأ، السجل ما اتحفظش.'; box.hidden = false; return; }
+    if (document.getElementById('netFail').checked) {
+      box.className = 'alert'; box.textContent = 'ما اتحفظش السجل. بياناتك لسه هنا، حاول تاني.'; box.hidden = false; return;
+    }
+    box.className = 'alert ok'; box.textContent = 'تم حفظ سجل اليوم.'; box.hidden = false;
+  });
+})();
+</script>
+</body>
+</html>

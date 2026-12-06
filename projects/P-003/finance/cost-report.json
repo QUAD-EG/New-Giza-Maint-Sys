@@ -1,0 +1,36 @@
+{
+  "project_id": "P-003",
+  "mode": "invoice",
+  "currency": "EGP",
+  "token_source": "status.json stages[].tokens (no token-to-EGP rate in files)",
+  "per_agent": [
+    {"agent": "intake", "status": "done", "tokens": 16783, "cost_egp": "UNKNOWN"},
+    {"agent": "finance:quote", "status": "done", "tokens": 24982, "cost_egp": "UNKNOWN"},
+    {"agent": "orchestrator", "status": "done", "tokens": 27402, "cost_egp": "UNKNOWN"},
+    {"agent": "requirements", "status": "done", "tokens": 30903, "cost_egp": "UNKNOWN"},
+    {"agent": "uiux", "status": "done", "tokens": 52936, "cost_egp": "UNKNOWN"},
+    {"agent": "architecture", "status": "done", "tokens": 32864, "cost_egp": "UNKNOWN"},
+    {"agent": "database", "status": "done", "tokens": 41339, "cost_egp": "UNKNOWN"},
+    {"agent": "backend", "status": "done", "loops": 1, "tokens": 137994, "cost_egp": "UNKNOWN"},
+    {"agent": "frontend", "status": "done", "tokens": 154499, "cost_egp": "UNKNOWN"},
+    {"agent": "review", "status": "done", "tokens": 67239, "cost_egp": "UNKNOWN"},
+    {"agent": "qa", "status": "done", "tokens": 160369, "cost_egp": "UNKNOWN"},
+    {"agent": "devops", "status": "done", "tokens": 107401, "cost_egp": "UNKNOWN"},
+    {"agent": "sales", "status": "needs_approval", "tokens": 33628, "cost_egp": "UNKNOWN"},
+    {"agent": "account-manager", "status": "needs_approval", "tokens": 35476, "cost_egp": "UNKNOWN"}
+  ],
+  "agents_without_tokens": [
+    {"agent": "finance:invoice", "status": "running", "tokens": null, "note": "this run; tokens not final"},
+    {"agent": "monitoring", "status": "pending", "tokens": null}
+  ],
+  "total_tokens": 923815,
+  "total_tokens_note": "sum of the 14 agents above; excludes finance:invoice and monitoring",
+  "total_cost_egp": "UNKNOWN",
+  "quote_price_egp": 66000,
+  "quote_cost_egp": "UNKNOWN",
+  "margin_egp": "UNKNOWN",
+  "margin_reason": "internal_cost_per_day is null in finance/quote.json; no token-to-EGP rate in any file. Never guess.",
+  "invoice_status": "draft, needs_approval; not paid",
+  "qa_result_on_file": "42 pass / 1 fail of 43 (qa/report.json)",
+  "summary_ar": "إجمالي التوكنز للمراحل المكتملة 923,815 توكن. التكلفة بالجنيه والهامش مقابل عرض السعر 66,000 جنيه UNKNOWN لحد ما يتحدد سعر اليوم الداخلي ويتعرف سعر التوكن."
+}

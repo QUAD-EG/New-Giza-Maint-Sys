@@ -1,0 +1,12 @@
+{
+  "agent": "database",
+  "status": "done",
+  "summary_ar": "كتبت ملف السكيما 001_init.sql بالكامل حسب data model في الـ architecture (13 جدول + الفهارس والقيود). الملف كله IF NOT EXISTS. ما قدرتش أشغّل اختبار التشغيل مرتين على SQLite لأن البيئة مفيهاش أدوات تشغيل (والتعليمات قالت ما تشغّلش أوامر)، فالتحقق لسه مفتوح ويتعمل مع الـ backend.",
+  "artifacts": [
+    "database/migrations/001_init.sql"
+  ],
+  "next_agent": "backend",
+  "approval_reason": null,
+  "started_at": "2026-12-06T14:38:12Z",
+  "finished_at": null
+}
