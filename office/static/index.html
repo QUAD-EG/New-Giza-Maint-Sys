@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>مكتب المدير</title>
 <link rel="stylesheet" href="office.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <header>
@@ -36,10 +37,31 @@
       <h2>قواعد الخصم</h2><div id="discount"></div>
     </div>
   </section>
-  <section id="tab-office3d" class="soon" role="tabpanel" hidden>قريباً</section>
+  <section id="tab-office3d" role="tabpanel" hidden>
+    <div class="o3-bar">
+      <button id="o3View" type="button">منظور علوي</button>
+      <ul id="o3Legend" class="o3-legend" aria-label="دليل الألوان"></ul>
+    </div>
+    <div id="o3Wrap" class="o3-wrap">
+      <div id="o3State" class="o3-state" role="status" aria-live="polite">جارٍ التحميل…</div>
+      <aside id="o3Panel" class="o3-panel" hidden aria-label="تفاصيل الموظف">
+        <div class="row"><h2 id="o3Title"></h2><button id="o3Close" type="button" aria-label="إغلاق">إغلاق</button></div>
+        <dl>
+          <dt>الحالة</dt><dd id="o3Status"></dd>
+          <dt>المشروع</dt><dd id="o3Project"></dd>
+          <dt>الملخص</dt><dd id="o3Summary"></dd>
+          <dt>سبب طلب الموافقة</dt><dd id="o3Approval"></dd>
+          <dt>آخر تحديث</dt><dd id="o3Updated"></dd>
+        </dl>
+        <label for="o3Chat">محادثة مع الموظف</label>
+        <textarea id="o3Chat" disabled placeholder="المحادثة قريباً"></textarea>
+      </aside>
+    </div>
+  </section>
   <section id="tab-org" class="soon" role="tabpanel" hidden>قريباً</section>
   <section id="tab-chat" class="soon" role="tabpanel" hidden>قريباً</section>
 </main>
 <script src="pricing.js"></script>
+<script type="module" src="office3d.js"></script>
 </body>
 </html>

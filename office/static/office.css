@@ -39,3 +39,17 @@ td.num input{min-width:80px}
 .disc label{display:flex;flex-direction:column;gap:2px}
 .rule{display:flex;gap:6px;margin-bottom:4px}
 .rule textarea{min-height:34px}
+.o3-bar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.o3-legend{display:flex;gap:12px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.o3-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:4px;vertical-align:middle}
+.o3-wrap{position:relative;height:calc(100vh - 150px);min-height:420px;background:#e8ecf2;border:1px solid #d5d9e0;border-radius:8px;overflow:hidden}
+.o3-wrap canvas{display:block}
+.o3-state{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;font-size:18px;color:#374151;z-index:1;pointer-events:none;text-align:center}
+.o3-state[hidden]{display:none}
+.o3-state button{pointer-events:auto}
+.o3-panel{position:absolute;top:8px;inset-inline-start:8px;width:320px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #9aa3b2;border-radius:8px;padding:10px;box-shadow:0 6px 20px #0003;z-index:3}
+.o3-panel[hidden]{display:none}
+.o3-panel h2{margin:0}
+.o3-panel dt{font-size:12px;color:#4b5563;margin-top:8px}
+.o3-panel dd{margin:0;white-space:pre-wrap}
+.o3-panel textarea{min-height:60px;background:#f1f3f6}

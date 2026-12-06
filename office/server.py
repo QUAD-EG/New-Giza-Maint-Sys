@@ -101,6 +101,44 @@ def waiting():
     return out
 
 
+AGENT_IDS = ["intake", "finance", "orchestrator", "requirements", "uiux", "architecture", "database",
+             "backend", "frontend", "review", "qa", "devops", "sales", "account-manager", "monitoring"]
+
+
+def agents():
+    titles = {}
+    try:
+        with open(os.path.join(ROOT, "docs", "JOB-DESCRIPTIONS.md"), encoding="utf-8") as f:
+            for m in re.finditer(r"^##\s+\d+\.\s+(\S+)\s+—\s+(.+?)\s*$", f.read(), re.M):
+                titles[m.group(1)] = m.group(2)
+    except OSError:
+        pass
+    base = os.path.join(ROOT, "projects")
+    out = []
+    for aid in AGENT_IDS:
+        best = None
+        for p in glob.glob(os.path.join(base, "*", aid, "stage.json")):
+            try:
+                mt = os.path.getmtime(p)
+                if best and mt <= best[0]:
+                    continue
+                with open(p, encoding="utf-8") as f:
+                    s = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if isinstance(s, dict):
+                best = (mt, p, s)
+        item = {"id": aid, "title_ar": titles.get(aid, aid), "status": "idle", "project": None,
+                "summary_ar": None, "approval_reason": None, "updated": None}
+        if best:
+            mt, p, s = best
+            item.update(status=s.get("status") or "idle", project=os.path.relpath(p, base).split(os.sep)[0],
+                        summary_ar=s.get("summary_ar"), approval_reason=s.get("approval_reason"),
+                        updated=datetime.fromtimestamp(mt, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        out.append(item)
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json; charset=utf-8"):
         if not isinstance(body, bytes):
@@ -122,6 +160,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(500, {"errors": [f"cannot read pricing: {e}"]})
         if path == "/api/waiting":
             return self.send(200, waiting())
+        if path == "/api/agents":
+            return self.send(200, agents())
         if path.startswith("/api/"):
             return self.send(404, {"errors": ["not found"]})
         rel = "index.html" if path == "/" else path.lstrip("/")
