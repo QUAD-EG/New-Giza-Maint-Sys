@@ -39,6 +39,26 @@ td.num input{min-width:80px}
 .disc label{display:flex;flex-direction:column;gap:2px}
 .rule{display:flex;gap:6px;margin-bottom:4px}
 .rule textarea{min-height:34px}
+.pj-card{background:#fff;border:1px solid #d5d9e0;border-radius:8px;padding:10px;margin-bottom:8px}
+.pj-card label{display:block;margin-bottom:2px}
+.pj-state{background:#e5e7eb;border-radius:10px;padding:0 8px;font-size:12px}
+.pj-state.st-wait{background:#fef3c7;color:#92400e}
+.pj-strip{display:flex;gap:3px;list-style:none;margin:8px 0;padding:0}
+.pj-strip li{flex:1;height:12px;border-radius:3px;background:#cbd0d8}
+.pj-strip .st-done{background:#16a34a}.pj-strip .st-run{background:#2563eb}.pj-strip .st-wait{background:#d97706}
+.pj-strip .st-fail{background:#dc2626}.pj-strip .st-skip{background:#e8ebf0;outline:1px solid #cbd0d8}
+.pj-cur{font-size:12px;color:#4b5563}
+.pj-need{color:#92400e}
+.pj-cmd{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.pj-cmd small{flex-basis:100%;color:#4b5563}
+code{background:#eef1f6;border-radius:4px;padding:1px 6px;unicode-bidi:plaintext}
+.pj-err{color:#7f1d1d;background:#fef2f2;border:1px solid #b91c1c;border-radius:6px;padding:6px;margin:6px 0}
+.pj-run{display:flex;justify-content:space-between;width:100%;margin-bottom:4px;text-align:start}
+.pj-run[aria-pressed=true]{background:#dbeafe}
+.pj-spin{width:14px;height:14px;border:2px solid #93c5fd;border-top-color:#1d4ed8;border-radius:50%;animation:pjs 1s linear infinite}
+@keyframes pjs{to{transform:rotate(360deg)}}
+.pj-log{direction:ltr;text-align:left;background:#111827;color:#e5e7eb;padding:8px;border-radius:6px;max-height:50vh;overflow:auto;white-space:pre-wrap}
+.pj-log[hidden]{display:none}
 .o3-bar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .o3-legend{display:flex;gap:12px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
 .o3-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:4px;vertical-align:middle}
@@ -83,3 +103,4 @@ td.num input{min-width:80px}
 .org-t{display:flex;flex-direction:column}
 .org-t small{color:#4b5563;font-size:11px}
 .org-dot{width:12px;height:12px;border-radius:50%;flex:none}
+.confirm[hidden]{display:none}

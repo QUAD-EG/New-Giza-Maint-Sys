@@ -121,7 +121,10 @@ def agents():
     out = []
     for aid in AGENT_IDS:
         best = None
-        for p in glob.glob(os.path.join(base, "*", aid, "stage.json")):
+        extra = {"sales": ["sales"], "account-manager": ["ads"], "finance": ["finance"]}.get(aid, [])
+        cands = glob.glob(os.path.join(base, "*", aid, "stage.json")) + \
+            [os.path.join(ROOT, "company", x, "stage.json") for x in extra]
+        for p in cands:
             try:
                 mt = os.path.getmtime(p)
                 if best and mt <= best[0]:
@@ -136,14 +139,55 @@ def agents():
                 "summary_ar": None, "approval_reason": None, "updated": None}
         if best:
             mt, p, s = best
-            item.update(status=s.get("status") or "idle", project=os.path.relpath(p, base).split(os.sep)[0],
+            rel = os.path.relpath(p, base).split(os.sep)[0]
+            item.update(status=s.get("status") or "idle", project="company" if rel == ".." else rel,
                         summary_ar=s.get("summary_ar"), approval_reason=s.get("approval_reason"),
                         updated=datetime.fromtimestamp(mt, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
         out.append(item)
     return out
 
 
-DATA = os.path.join(HERE, "data")
+def norm_stages(st):
+    out = {}
+    if isinstance(st, dict):
+        for k, v in st.items():
+            s = v.get("status") if isinstance(v, dict) else v
+            out[str(k)] = s if isinstance(s, str) else "unknown"
+    elif isinstance(st, list):
+        for v in st:
+            if isinstance(v, dict) and (v.get("agent") or v.get("name")):
+                out[str(v.get("agent") or v.get("name"))] = v.get("status") if isinstance(v.get("status"), str) else "unknown"
+    return out
+
+
+def projects():
+    base = os.path.join(ROOT, "projects")
+    out = []
+    try:
+        names = sorted((n for n in os.listdir(base) if os.path.isdir(os.path.join(base, n))), reverse=True)
+    except OSError:
+        return []
+    for n in names:
+        d = os.path.join(base, n)
+        try:
+            with open(os.path.join(d, "status.json"), encoding="utf-8") as f:
+                s = json.load(f)
+            if not isinstance(s, dict):
+                raise ValueError
+        except (OSError, ValueError):
+            s = {}
+        title = None
+        try:
+            with open(os.path.join(d, "input", "request.txt"), encoding="utf-8") as f:
+                title = f.read(80) or None
+        except OSError:
+            pass
+        out.append({"id": n, "state": s.get("state") or "unknown", "current_stage": s.get("current_stage"),
+                    "title": title, "stages": norm_stages(s.get("stages"))})
+    return out
+
+
+DATA =os.path.join(HERE, "data")
 CHANNELS = AGENT_IDS + ["team"]
 
 
@@ -243,6 +287,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, waiting("all" if "scope=all" in self.path.partition("?")[2].split("&") else ""))
         if path == "/api/agents":
             return self.send(200, agents())
+        if path == "/api/projects":
+            return self.send(200, projects())
         if path == "/api/meetings":
             return self.send(200, meetings())
         if path.startswith("/api/chat/"):

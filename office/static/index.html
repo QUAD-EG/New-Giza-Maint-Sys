@@ -12,6 +12,7 @@
   <h1>مكتب المدير</h1>
   <nav role="tablist" aria-label="أقسام المكتب">
     <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
+    <button role="tab" aria-selected="false" data-tab="projects">المشاريع</button>
     <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
     <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
     <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
@@ -37,6 +38,25 @@
       <h2>الإضافات</h2><div id="addons"></div>
       <h2>قواعد الخصم</h2><div id="discount"></div>
     </div>
+  </section>
+  <section id="tab-projects" role="tabpanel" aria-label="المشاريع" hidden>
+    <h2>طلب عميل جديد</h2>
+    <form id="pjNewForm" class="pj-card">
+      <label for="pjReq">طلب العميل (بأي لغة)</label>
+      <textarea id="pjReq" rows="4"></textarea>
+      <div class="bar"><button type="submit" class="primary">طلّع أمر التشغيل</button></div>
+    </form>
+    <div class="bar">
+      <button type="button" id="pjDaily">الروتين اليومي (تسويق وإعلانات)</button>
+      <label for="pjMonth">الشهر</label><input type="month" id="pjMonth">
+      <button type="button" id="pjReport">التقرير الشهري</button>
+    </div>
+    <div id="pjConfirm" class="confirm" role="alertdialog" aria-label="تأكيد التشغيل" hidden>
+      <span>هيطلعلك أمر تنسخه وتشغّله في Claude Code (بيستهلك توكنز من حسابك). تكمّل؟</span>
+      <button type="button" id="pjYes" class="primary">تمام، كمّل</button><button type="button" id="pjNo">إلغاء</button>
+    </div>
+    <div id="pjMsg" aria-live="polite"></div>
+    <h2>المشاريع</h2><div id="pjList" aria-live="polite"><div class="empty">جارٍ التحميل…</div></div>
   </section>
   <section id="tab-office3d" role="tabpanel" hidden>
     <div class="o3-bar">
@@ -82,6 +102,7 @@
   </section>
 </main>
 <script src="pricing.js"></script>
+<script src="projects.js"></script>
 <script src="chat.js"></script>
 <script src="org.js"></script>
 <script src="meeting.js"></script>

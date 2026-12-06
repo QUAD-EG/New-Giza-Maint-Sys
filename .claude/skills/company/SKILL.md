@@ -23,6 +23,8 @@ description: شغّل شركة البرمجيات بالذكاء الاصطنا�
 ## الأوضاع
 - **جديد**: `/company "طلب العميل"` ← الخطوات 1 إلى 8.
 - **استكمال**: `/company resume P-007` أو `/company resume P-007 موافق` ← الخطوة 9.
+- **الروتين اليومي**: `/company daily` ← شغّل `sales` بمهمة `الوضع: daily` و`stage.json: company/sales/stage.json`، وبعده `account-manager` بمهمة `الوضع: daily` و`stage.json: company/ads/stage.json` (مدخلاته: `company/sales/leads.json` لو موجود، وأي بيانات إعلانات في `company/ads/data/`). كل حاجة مسودّات بس؛ ما يتنشرش ولا يتبعت ولا يتصرف حاجة. في الآخر قول للمالك في 3 سطور إيه المسودات اللي مستنية موافقته.
+- **التقرير الشهري**: `/company report YYYY-MM` ← شغّل `finance` بمهمة `الوضع: report` و`الشهر: YYYY-MM` و`stage.json: company/finance/stage.json`.
 
 ## ترتيب المراحل (المفاتيح = أسماء الموظفين = subagent_type)
 1. `intake` (مدخل: `input/request.txt`)
@@ -70,7 +72,7 @@ description: شغّل شركة البرمجيات بالذكاء الاصطنا�
 
 ### 3) بعد كل مرحلة (إجباري، بالترتيب)
 1. اقرأ `projects/<ID>/<agent>/stage.json` **فقط**. لو مش موجود أو JSON باظ = اعتبرها `failed`.
-2. حدّث `status.json` (حالة المرحلة، `current_stage`، `state`، و`started_at`/`finished_at` بالوقت الحقيقي اللي خدته إنت، مش اللي في stage.json).
+2. حدّث `status.json` (حالة المرحلة، `current_stage`، `state`، و`started_at`/`finished_at` بالوقت الحقيقي اللي خدته إنت، مش اللي في stage.json). سجّل كمان `tokens` للمرحلة من نتيجة أداة Agent (`subagent_tokens`) لو ظاهرة، عشان finance يحسب التكلفة؛ لو مش ظاهرة اكتب `null`.
 3. أضف سطر واحد في `log.md`: `<الوقت الحقيقي ISO> | <agent> | <status> | <summary_ar مختصرة>`.
 4. تصرّف حسب `status`: `done` ← المرحلة التالية؛ `needs_approval` ← الخطوة 4؛ `failed` ← الخطوة 6.
    (اتبع `next_agent` لو موجود وبيتفق مع الترتيب؛ الترتيب أعلاه هو المرجع.)

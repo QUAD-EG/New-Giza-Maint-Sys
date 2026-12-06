@@ -50,7 +50,8 @@
           l.appendChild(el('div', { 'class': 'item' }, [
             el('div', { text: 'المشروع: ' + (it.project || it.project_id || '-') }),
             el('div', { text: 'الوكيل: ' + (it.agent || '-') }),
-            el('div', { text: 'السبب: ' + (it.approval_reason || it.summary_ar || '-') })]));
+            el('div', { text: 'السبب: ' + (it.approval_reason || it.summary_ar || '-') })].concat(
+              window.officeResumeCmd && (it.project || it.project_id) ? [window.officeResumeCmd(it.project || it.project_id)] : [])));
         });
       });
     }).catch(function () { $('#waitCount').textContent = '؟'; $('#waitList').textContent = 'تعذّر تحميل القائمة'; });
