@@ -1,6 +1,6 @@
 # QUAD office
 
-Run from the company root: `python3 office/server.py` then open http://127.0.0.1:8765 . Local only (127.0.0.1).
+Run from the company root: `python3 office/server.py`, then open http://127.0.0.1:8765 (local only).
 
-Done: manager office pricing tab (reads/writes `company/pricing.json`, validation, waiting-for-me list).
-Placeholders: 3D floor, org chart, team chat, meeting room.
+Tabs: pricing (company/pricing.json), 3D office (live status from projects/*/<agent>/stage.json), org chart, team chat, meeting room (browser speech-to-text, ar-EG).
+Chat and meeting notes are stored in office/data/ (git-ignored). /company passes owner chat messages to the agent and posts its summary back.

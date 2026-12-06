@@ -37,16 +37,21 @@
 
   /* ---------- waiting ---------- */
   function loadWaiting() {
-    fetch('/api/waiting').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+    fetch('/api/waiting?scope=all').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
       var items = Array.isArray(j) ? j : (j.items || j.waiting || []);
       $('#waitCount').textContent = items.length;
       var l = $('#waitList'); l.textContent = '';
       if (!items.length) l.appendChild(el('div', { 'class': 'empty', text: 'مفيش حاجة مستنياك' }));
-      items.forEach(function (it) {
-        l.appendChild(el('div', { 'class': 'item' }, [
-          el('div', { text: 'المشروع: ' + (it.project || it.project_id || '-') }),
-          el('div', { text: 'الوكيل: ' + (it.agent || '-') }),
-          el('div', { text: 'السبب: ' + (it.approval_reason || '-') })]));
+      [['pricing', 'الأسعار'], ['other', 'موافقات تانية']].forEach(function (g) {
+        var grp = items.filter(function (it) { return (it.kind === 'pricing' ? 'pricing' : 'other') === g[0]; });
+        if (!grp.length) return;
+        l.appendChild(el('h3', { text: g[1] + ' (' + grp.length + ')' }));
+        grp.forEach(function (it) {
+          l.appendChild(el('div', { 'class': 'item' }, [
+            el('div', { text: 'المشروع: ' + (it.project || it.project_id || '-') }),
+            el('div', { text: 'الوكيل: ' + (it.agent || '-') }),
+            el('div', { text: 'السبب: ' + (it.approval_reason || it.summary_ar || '-') })]));
+        });
       });
     }).catch(function () { $('#waitCount').textContent = '؟'; $('#waitList').textContent = 'تعذّر تحميل القائمة'; });
   }

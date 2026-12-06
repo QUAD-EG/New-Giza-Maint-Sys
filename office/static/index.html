@@ -15,6 +15,7 @@
     <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
     <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
     <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
+    <button role="tab" aria-selected="false" data-tab="meeting">غرفة الاجتماعات</button>
   </nav>
   <button id="waitBtn" class="badge" aria-haspopup="dialog">في انتظارك <span id="waitCount">…</span></button>
 </header>
@@ -53,15 +54,37 @@
           <dt>سبب طلب الموافقة</dt><dd id="o3Approval"></dd>
           <dt>آخر تحديث</dt><dd id="o3Updated"></dd>
         </dl>
-        <label for="o3Chat">محادثة مع الموظف</label>
-        <textarea id="o3Chat" disabled placeholder="المحادثة قريباً"></textarea>
+        <h3 class="o3-h">محادثة مع الموظف</h3>
+        <div id="o3Chat" class="chat"></div>
+        <p class="chat-note">الموظف بيقرا رسايلك في أول تشغيل لـ /company وبيرد هنا</p>
       </aside>
     </div>
   </section>
-  <section id="tab-org" class="soon" role="tabpanel" hidden>قريباً</section>
-  <section id="tab-chat" class="soon" role="tabpanel" hidden>قريباً</section>
+  <section id="tab-org" role="tabpanel" aria-label="الهيكل التنظيمي" hidden></section>
+  <section id="tab-chat" role="tabpanel" aria-label="شات الفريق" hidden>
+    <h2>شات الفريق</h2><div id="teamChat" class="chat"></div>
+  </section>
+  <section id="tab-meeting" role="tabpanel" aria-label="غرفة الاجتماعات" hidden>
+    <h2>غرفة الاجتماعات</h2>
+    <form id="mtForm">
+      <label for="mtTitle">عنوان الاجتماع</label>
+      <input type="text" id="mtTitle">
+      <fieldset><legend>الحضور</legend><div id="mtAttendees" class="mt-atts">جارٍ التحميل…</div></fieldset>
+      <div class="bar">
+        <button type="button" id="mtStart" aria-pressed="false">ابدأ التسجيل</button>
+        <span id="mtUnsup" class="chat-err" hidden>المتصفح ده مش بيدعم التعرف على الصوت؛ اكتب المحضر بإيدك</span>
+      </div>
+      <label for="mtTranscript">المحضر</label>
+      <textarea id="mtTranscript" rows="10"></textarea>
+      <div class="bar"><button type="submit" id="mtSave" class="primary">حفظ الاجتماع</button><span id="mtMsg" aria-live="polite"></span></div>
+    </form>
+    <h2>اجتماعات سابقة</h2><div id="mtList" class="panel-list" aria-live="polite"></div>
+  </section>
 </main>
 <script src="pricing.js"></script>
+<script src="chat.js"></script>
+<script src="org.js"></script>
+<script src="meeting.js"></script>
 <script type="module" src="office3d.js"></script>
 </body>
 </html>

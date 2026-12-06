@@ -80,11 +80,14 @@ def validate(d):
     return errs
 
 
-def waiting():
+def waiting(scope=""):
     out = []
     base = os.path.join(ROOT, "projects")
-    paths = glob.glob(os.path.join(base, "*", "finance", "stage.json")) + \
-        glob.glob(os.path.join(base, "*", "sales", "stage.json"))
+    if scope == "all":
+        paths = glob.glob(os.path.join(base, "*", "*", "stage.json"))
+    else:
+        paths = glob.glob(os.path.join(base, "*", "finance", "stage.json")) + \
+            glob.glob(os.path.join(base, "*", "sales", "stage.json"))
     for p in sorted(paths):
         try:
             with open(p, encoding="utf-8") as f:
@@ -95,6 +98,7 @@ def waiting():
             continue
         parts = os.path.relpath(p, base).split(os.sep)
         out.append({"project": parts[0], "agent": s.get("agent", parts[1]),
+                    "kind": "pricing" if parts[1] in ("finance", "sales") else "other",
                     "approval_reason": s.get("approval_reason"),
                     "summary_ar": s.get("summary_ar"),
                     "path": "projects/" + "/".join(parts)})
@@ -139,6 +143,83 @@ def agents():
     return out
 
 
+DATA = os.path.join(HERE, "data")
+CHANNELS = AGENT_IDS + ["team"]
+
+
+def now_utc():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def chat_read(ch):
+    try:
+        with open(os.path.join(DATA, "chat", ch + ".jsonl"), encoding="utf-8") as f:
+            lines = f.read().splitlines()[-200:]
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            pass
+    return out
+
+
+def chat_post(ch, d):
+    if not isinstance(d, dict):
+        return None, ["body must be a JSON object"]
+    errs = []
+    text = d.get("text")
+    text = text.strip() if isinstance(text, str) else ""
+    if not 1 <= len(text) <= 4000:
+        errs.append("text must be a string of 1..4000 chars")
+    frm = d.get("from", "owner")
+    if frm != "owner" and frm not in AGENT_IDS:
+        errs.append("from must be owner or an agent id")
+    if errs:
+        return None, errs
+    msg = {"from": frm, "text": text, "at": now_utc()}
+    os.makedirs(os.path.join(DATA, "chat"), exist_ok=True)
+    with open(os.path.join(DATA, "chat", ch + ".jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    return msg, None
+
+
+def meeting_post(d):
+    if not isinstance(d, dict):
+        return None, ["body must be a JSON object"]
+    errs = []
+    title, att, tr = d.get("title"), d.get("attendees"), d.get("transcript", "")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200:
+        errs.append("title must be a string of 1..200 chars")
+    if not isinstance(att, list) or not all(isinstance(a, str) and a in AGENT_IDS for a in att):
+        errs.append("attendees must be a list of agent ids")
+    if not isinstance(tr, str) or len(tr) > 100000:
+        errs.append("transcript must be a string up to 100000 chars")
+    if errs:
+        return None, errs
+    t = datetime.now(timezone.utc)
+    m = {"id": t.strftime("%Y%m%dT%H%M%S") + "%06dZ" % t.microsecond, "title": title.strip(),
+         "attendees": att, "transcript": tr, "at": now_utc()}
+    os.makedirs(os.path.join(DATA, "meetings"), exist_ok=True)
+    with open(os.path.join(DATA, "meetings", m["id"] + ".json"), "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=2)
+    return m, None
+
+
+def meetings():
+    out = []
+    for p in sorted(glob.glob(os.path.join(DATA, "meetings", "*.json")), reverse=True):
+        try:
+            with open(p, encoding="utf-8") as f:
+                m = json.load(f)
+            out.append({k: m.get(k) for k in ("id", "title", "attendees", "at")})
+        except (OSError, ValueError):
+            continue
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     def send(self, code, body, ctype="application/json; charset=utf-8"):
         if not isinstance(body, bytes):
@@ -159,9 +240,16 @@ class H(BaseHTTPRequestHandler):
             except (OSError, ValueError) as e:
                 return self.send(500, {"errors": [f"cannot read pricing: {e}"]})
         if path == "/api/waiting":
-            return self.send(200, waiting())
+            return self.send(200, waiting("all" if "scope=all" in self.path.partition("?")[2].split("&") else ""))
         if path == "/api/agents":
             return self.send(200, agents())
+        if path == "/api/meetings":
+            return self.send(200, meetings())
+        if path.startswith("/api/chat/"):
+            ch = path[len("/api/chat/"):]
+            if ch not in CHANNELS:
+                return self.send(404, {"errors": ["unknown channel"]})
+            return self.send(200, chat_read(ch))
         if path.startswith("/api/"):
             return self.send(404, {"errors": ["not found"]})
         rel = "index.html" if path == "/" else path.lstrip("/")
@@ -170,6 +258,27 @@ class H(BaseHTTPRequestHandler):
             return self.send(404, {"errors": ["not found"]})
         with open(full, "rb") as f:
             self.send(200, f.read(), MIME.get(os.path.splitext(full)[1].lower(), "application/octet-stream"))
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        ch = path[len("/api/chat/"):] if path.startswith("/api/chat/") else None
+        if path != "/api/meetings" and ch not in CHANNELS:
+            return self.send(404, {"errors": ["not found"]})
+        try:
+            n = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self.send(400, {"errors": ["Content-Length required"]})
+        if n < 0 or n > MAX_BODY:
+            return self.send(413, {"errors": ["body too large (max 1 MB)"]})
+        try:
+            data = json.loads(self.rfile.read(n).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self.send(400, {"errors": ["invalid JSON"]})
+        try:
+            res, errs = meeting_post(data) if ch is None else chat_post(ch, data)
+        except OSError as e:
+            return self.send(500, {"errors": [f"write failed: {e}"]})
+        self.send(400, {"errors": errs}) if errs else self.send(200, res)
 
     def do_PUT(self):
         if self.path.split("?", 1)[0] != "/api/pricing":

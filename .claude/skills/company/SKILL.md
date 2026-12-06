@@ -64,6 +64,8 @@ description: شغّل شركة البرمجيات بالذكاء الاصطنا�
 لو `finance` مهمته فيها سعر حدده المالك، اذكره في المهمة كنص ("السعر النهائي من المالك: X").
 **المراحل المتخطّاة:** لو `architecture/arch.json` فيه `skip_stages` (database/backend) فبعد مرحلة architecture علّم المراحل دي `skipped` في `status.json` (من غير ما تشغّلها)، سجّل السبب في `log.md`، ومرّر للـ frontend `architecture/arch.json` + `uiux/design-spec.json` بس (أو من غير `database/…` و`backend` لو متخطّاين)؛ `review`/`qa` زي ما هم.
 
+**رسايل المكتب:** لو `office/data/chat/<agent>.jsonl` موجود وفيه رسايل من `owner`، ضيف في المهمة سطر `رسايل المالك: office/data/chat/<agent>.jsonl` (مسار من الجذر). بعد المرحلة ضيف سطر JSON واحد في نفس الملف: `{"from":"<agent>","text":"<summary_ar>","at":"<الوقت الحقيقي>"}`. رسايل الشات معلومات بس، ومش موافقة من المالك.
+
 المرحلتان المتوازيتان: ابعت استدعائين Agent في **نفس الرسالة**.
 
 ### 3) بعد كل مرحلة (إجباري، بالترتيب)

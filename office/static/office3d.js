@@ -81,6 +81,14 @@ function buildScene() {
   glass.userData.office = true; pickables.push(glass);
   box(2.2, 0.1, 1.1, 0x78350f, 0, 0.8, 0.5, mo); box(0.1, 0.75, 1, 0x57534e, -1, 0.4, 0.5, mo); box(0.1, 0.75, 1, 0x57534e, 1, 0.4, 0.5, mo);
   const lb = makeLabel('مكتب المدير', 3.4, 0.8, 'rgba(120,53,15,.9)'); lb.position.set(0, 3.4, 0); mo.add(lb);
+  // meeting room (glass, long table) on the floor
+  const mr = new THREE.Group(); mr.position.set(9, 0, 5); scene.add(mr);
+  box(6, 0.06, 7, 0xcbd5e1, 0, 0.03, 0, mr);
+  const mg = box(6, 2.6, 7, 0x7dd3fc, 0, 1.3, 0, mr, { transparent: true, opacity: 0.25 });
+  mg.userData.meeting = true; pickables.push(mg);
+  const tb = box(1.4, 0.1, 5, 0x78350f, 0, 0.8, 0, mr); tb.userData.meeting = true; pickables.push(tb);
+  box(0.1, 0.75, 4.6, 0x57534e, 0, 0.4, 0, mr);
+  const ml = makeLabel('غرفة الاجتماعات', 3.6, 0.8, 'rgba(15,118,110,.9)'); ml.position.set(0, 3.4, 0); mr.add(ml);
   const grid = new THREE.GridHelper(26, 26, 0xc3cad6, 0xd0d6e0); grid.position.y = 0.01; scene.add(grid);
 }
 
@@ -114,7 +122,9 @@ function init() {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     const u = pick(e);
     if (!u) return closePanel();
-    if (u.office) document.querySelector('[data-tab="pricing"]').click(); else openPanel(u.id);
+    if (u.office) document.querySelector('[data-tab="pricing"]').click();
+    else if (u.meeting) document.querySelector('[data-tab="meeting"]').click();
+    else openPanel(u.id);
   });
 }
 
@@ -147,6 +157,7 @@ function applyData() {
     const a = data.get(id); if (!a) return;
     d.status = ST[a.status] ? a.status : 'other';
     d.halo.color.set(ST[d.status][1]); d.label.userData.set(a.title_ar || id);
+    if (window.OfficeChat) window.OfficeChat.titles[id] = a.title_ar || id;
   });
   if (selected) fillPanel(selected);
 }
@@ -177,8 +188,17 @@ function fillPanel(id) {
   $('o3Approval').textContent = dash(a.approval_reason);
   $('o3Updated').textContent = up && !isNaN(up) ? up.toLocaleString('ar-EG') : dash(a.updated);
 }
-function openPanel(id) { selected = id; fillPanel(id); panel.hidden = false; $('o3Close').focus({ preventScroll: true }); }
-function closePanel() { selected = null; panel.hidden = true; }
+let thread = null;
+function openPanel(id) {
+  if (selected !== id) {
+    if (thread) thread.stop();
+    thread = window.OfficeChat ? window.OfficeChat.mount($('o3Chat'), id) : null;
+  }
+  selected = id; fillPanel(id); panel.hidden = false; $('o3Close').focus({ preventScroll: true });
+  if (thread) thread.start();
+}
+function closePanel() { selected = null; panel.hidden = true; if (thread) { thread.stop(); thread = null; } }
+window.office3dOpen = (id) => { openPanel(id); };
 $('o3Close').addEventListener('click', closePanel);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected) closePanel(); });
 
@@ -186,10 +206,12 @@ function sync() {
   const vis = !sec.hidden && !document.hidden;
   if (vis && !inited) init();
   if (vis && !failed) {
+    if (selected && thread) thread.start();
     if (!running) { running = true; resize(); requestAnimationFrame(frame); }
     if (!timer) { load(); timer = setInterval(load, 5000); }
   } else {
     running = false; clearInterval(timer); timer = null;
+    if (thread) thread.stop();
   }
 }
 new MutationObserver(sync).observe(sec, { attributes: true, attributeFilter: ['hidden'] });

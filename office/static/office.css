@@ -52,4 +52,34 @@ td.num input{min-width:80px}
 .o3-panel h2{margin:0}
 .o3-panel dt{font-size:12px;color:#4b5563;margin-top:8px}
 .o3-panel dd{margin:0;white-space:pre-wrap}
-.o3-panel textarea{min-height:60px;background:#f1f3f6}
+.o3-h{font-size:14px;margin:12px 0 4px}
+.chat-list{height:260px;overflow:auto;background:#f1f3f6;border:1px solid #d5d9e0;border-radius:6px;padding:6px;display:flex;flex-direction:column;gap:6px}
+#teamChat .chat-list{height:55vh}
+.msg{max-width:85%;padding:5px 8px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg small{display:block;font-size:11px;opacity:.75}
+.msg-owner{align-self:flex-start;background:#1d4ed8;color:#fff}
+.msg-agent{align-self:flex-end;background:#fff;border:1px solid #9aa3b2}
+.chat-form{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.chat-form textarea{min-height:48px;resize:vertical}
+.chat-err{color:#b91c1c;font-size:13px}
+.chat-note{font-size:12px;color:#4b5563;margin:4px 0 0}
+#mtForm{display:flex;flex-direction:column;gap:6px;max-width:800px}
+#mtForm fieldset{border:1px solid #d5d9e0;border-radius:6px}
+.mt-atts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:2px 8px}
+.mt-att{display:flex;align-items:center;gap:2px}
+.panel-list{max-width:800px;background:#fff;border:1px solid #d5d9e0;border-radius:6px;padding:6px 10px}
+.panel-list .item{border-top:1px solid #e1e4ea;padding:6px 0}
+.panel-list .item:first-child{border-top:0}
+#tab-org{overflow-x:auto}
+.org-tree{display:flex;flex-direction:column;align-items:center;min-width:900px}
+.org-owner{background:#1e293b;color:#fff;border-radius:8px;padding:8px 20px;font-weight:bold}
+.org-vline{width:2px;height:20px;background:#6b7280}
+.org-pm{display:flex;flex-direction:column;align-items:center}
+.org-deps{display:flex;gap:12px;align-items:flex-start;justify-content:center;border-top:2px solid #6b7280;padding-top:12px}
+.org-dept{display:flex;flex-direction:column;gap:6px;min-width:165px;background:#fff;border:1px solid #d5d9e0;border-radius:8px;padding:8px;position:relative}
+.org-dept::before{content:"";position:absolute;top:-14px;left:50%;width:2px;height:14px;background:#6b7280}
+.org-dept h3{margin:0 0 2px;font-size:13px;color:#1d4ed8;text-align:center}
+.org-card{display:flex;align-items:center;gap:8px;text-align:start;width:100%}
+.org-t{display:flex;flex-direction:column}
+.org-t small{color:#4b5563;font-size:11px}
+.org-dot{width:12px;height:12px;border-radius:50%;flex:none}
