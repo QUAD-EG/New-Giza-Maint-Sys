@@ -1,8 +1,0 @@
-{
-  "agent": "qa",
-  "mode": "main-session checks (qa agent had no shell)",
-  "backend_tests": {"command": "npm test", "total": 117, "pass": 116, "fail": 0, "todo": 1, "todo_note": "F-3 open owner decision: phone format as entered vs separators removed"},
-  "server_probe": {"/": 200, "/styles.css": 200, "/app.js": 200, "/validate.js": 200, "/api/health": 200, "/missing": 404, "POST /": 405},
-  "browser": {"engine": "chromium headless (Playwright)", "page_dir": "rtl", "lang": "ar", "service_cards": 3, "forms": 1, "console_errors": [], "non_get_requests": 0, "mobile_screenshot": "/tmp/p005-mobile.png"},
-  "not_verified": ["keyboard tab order", "contrast ratios", "real booking storage (out of scope in test mode)", "Windows launchers (no Windows runtime)"]
-}

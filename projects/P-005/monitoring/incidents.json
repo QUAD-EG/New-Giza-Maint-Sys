@@ -1,7 +1,0 @@
-{
-  "project": "P-005",
-  "version": "0.1.0",
-  "mode": "test",
-  "incidents": [],
-  "note": "No real incidents happened in the internal test. Nothing was deployed, no server ran in production, and no rollback was done. Open risks (NOT RUN checks, missing QA report, unverified Node patch, CI and Docker not run) are listed in lessons.md as follow-ups, not as incidents."
-}
