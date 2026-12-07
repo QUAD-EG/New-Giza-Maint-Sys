@@ -340,21 +340,23 @@ function queueReply(ch) {
   } catch (e) { finish(`reply failed: ${e.message}`); }
 }
 
-// One-shot claude run for manager plans (research tools allowed, Haiku, no chat history).
-function runOnce(prompt, { tools = 'Read', timeoutMs = 120000 } = {}) {
+// One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
+// Build runs may write files, but only inside the project folder passed as cwd (no shell).
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12 } = {}) {
   return new Promise((resolve) => {
     const bin = findClaude();
     if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
-    const args = ['-p', '--model', 'haiku', '--allowedTools', tools,
-      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task',
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' : tools;
+    const denied = write ? 'Bash,PowerShell,NotebookEdit,Agent,Task' : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
+    const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
-      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', '12', '--output-format', 'text'];
+      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', 'text'];
     const cmd = /\.cmd$/i.test(bin);
     let child;
     try {
       child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
-        cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
-        { cwd: ROOT, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
+        cmd ? ['/d', '/s', '/c', '""' + bin + '" ' + args.map((a) => (/[\s,]/.test(a) ? '"' + a + '"' : a)).join(' ') + '"'] : args,
+        { cwd, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) { return resolve({ ok: false, err: e.message }); }
     let out = '', errOut = '', done = false;
     const end = (r) => { if (!done) { done = true; resolve(r); } };
@@ -367,12 +369,27 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000 } = {}) {
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0 && out.trim()) return end({ ok: true, text: out.trim() });
-      end({ ok: false, err: `claude exited with code ${code}${errOut ? ': ' + errOut.trim() : ''}` });
+      end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : '') });
     });
     child.stdin.end(prompt);
   });
 }
-const plans = require('./plans.js').createPlans({ DATA, iso, runOnce });
+function agentBody(role) {
+  try {
+    const raw = readText(path.join(AGENTS_DIR(), role + '.md'));
+    const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
+    return (fm ? fm[2] : raw).trim();
+  } catch { return 'You are the ' + role + ' employee of QUAD.'; }
+}
+// Team chat line from the orchestrator (the office shows it in شات الفريق).
+function say(text) {
+  try {
+    fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
+    fs.appendFileSync(path.join(DATA, 'chat', 'team.jsonl'), JSON.stringify({ from: 'orchestrator', text: String(text).slice(0, 4000), at: iso() }) + '\n', 'utf-8');
+  } catch { /* chat is best effort */ }
+}
+const plans = require('./plans.js').createPlans({ DATA, iso, runOnce, agentBody, say });
+const builds = require('./build.js').createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans });
 const testRuns = require('./testrun.js').createTestRuns({ ROOT });
 
 let lastMs = 0, seq = 0;
@@ -491,6 +508,7 @@ function handle(req, res) {
     if (urlPath.startsWith('/api/plans/')) { const p = plans.read(urlPath.slice('/api/plans/'.length)); return p ? send(res, 200, p) : send(res, 404, { errors: ['plan not found'] }); }
     if (urlPath === '/api/feedback') return send(res, 200, plans.listFeedback());
     if (urlPath === '/api/test-runs') return send(res, 200, testRuns.list());
+    if (urlPath.startsWith('/api/builds/')) { const bd = builds.read(urlPath.slice('/api/builds/'.length)); return send(res, 200, bd || { plan_id: urlPath.slice('/api/builds/'.length), status: 'none', steps: [] }); }
     if (urlPath === '/api/tasks') { const pid = new URLSearchParams(query).get('plan'); return send(res, 200, plans.listTasks(pid && /^[0-9a-z]+$/.test(pid) ? pid : null)); }
     if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
@@ -546,6 +564,11 @@ function handle(req, res) {
         send(res, code, r);
       } catch (e) { send(res, 500, { errors: [`start failed: ${e.message}`] }); }
     });
+  }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/build$/.test(urlPath)) {
+    const [bd, code, err] = builds.start(urlPath.split('/')[3]);
+    if (err) return send(res, code, { errors: [err] });
+    return send(res, code, bd);
   }
   if (method === 'POST' && urlPath === '/api/feedback') {
     return readBody(req, res, (data) => {

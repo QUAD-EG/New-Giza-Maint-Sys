@@ -113,6 +113,10 @@
       detail.appendChild(el('p', { text: pl.price_egp != null ? 'السعر المقترح: ' + pl.price_egp + ' جنيه (السعر النهائي بتحدده أنت)' : (pl.price_note_ar || 'السعر بتحدده أنت') }));
       if (Array.isArray(pl.risks) && pl.risks.length) detail.appendChild(el('div', {}, [el('h4', { text: 'مخاطر' }), list(pl.risks)]));
       if (Array.isArray(pl.questions_for_owner) && pl.questions_for_owner.length) detail.appendChild(el('div', {}, [el('h4', { text: 'أسئلة ليك' }), list(pl.questions_for_owner)]));
+      if (Array.isArray(p.transcript) && p.transcript.length) {
+        detail.appendChild(el('h4', { text: 'محضر اجتماع الفريق' }));
+        detail.appendChild(list(p.transcript.map(function (t) { return t.agent + ': ' + t.text; })));
+      }
       if (p.status === 'waiting_approval') {
         var ok = el('button', { type: 'button', text: 'موافق على الخطة' });
         ok.onclick = function () { decide({ action: 'approve' }); };
@@ -127,7 +131,11 @@
         mk.onclick = function () { api('POST', '/api/plans/' + encodeURIComponent(selected) + '/tasks', {}).then(loadTasks).catch(function (e) { msg.textContent = e.message; }); };
         detail.appendChild(el('div', {}, [mk]));
         detail.appendChild(el('div', { id: 'taskBox', 'aria-live': 'polite' }));
-        loadTasks();
+        var bb = el('button', { type: 'button', text: 'ابدأ البناء' });
+        bb.onclick = function () { api('POST', '/api/plans/' + encodeURIComponent(selected) + '/build', {}).then(loadBuild).catch(function (e) { msg.textContent = e.message; }); };
+        detail.appendChild(el('div', {}, [bb]));
+        detail.appendChild(el('div', { id: 'buildBox', 'aria-live': 'polite' }));
+        loadBuild();
       }
     }).catch(function (e) { detail.appendChild(el('p', { role: 'alert', text: e.message })); });
   }
@@ -149,6 +157,19 @@
         });
         box.appendChild(row);
       });
+    }).catch(function () {});
+  }
+
+  var STEP_LBL = { done: 'خلص', running: 'شغّال', failed: 'فشل' };
+  function loadBuild() {
+    var box = document.getElementById('buildBox');
+    if (!box || !selected) return;
+    api('GET', '/api/builds/' + encodeURIComponent(selected)).then(function (b) {
+      box.innerHTML = '';
+      if (b.status === 'none') { box.appendChild(el('p', { text: 'البناء لسه ما بدأش.' })); return; }
+      box.appendChild(el('h4', { text: 'البناء: ' + (b.status === 'done' ? 'خلص' : b.status === 'failed' ? 'وقف بسبب فشل' : 'شغّال') + ' (' + b.project_id + ')' }));
+      box.appendChild(list(b.steps.map(function (s) { return s.agent + ' — المسؤول: ' + s.assignee + ' — ' + (STEP_LBL[s.status] || s.status) + ' — محاولات: ' + s.attempts; })));
+      if (b.status === 'running') setTimeout(loadBuild, 3000);
     }).catch(function () {});
   }
 

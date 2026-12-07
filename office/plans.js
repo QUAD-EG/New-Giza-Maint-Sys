@@ -8,7 +8,7 @@ const path = require('path');
 const ID_RE = /^[0-9a-z]{8,40}$/;
 const STATUSES = ['drafting', 'waiting_approval', 'approved', 'failed'];
 
-function createPlans({ DATA, iso, runOnce }) {
+function createPlans({ DATA, iso, runOnce, agentBody, say }) {
   const dir = path.join(DATA, 'plans');
   const fileOf = (id) => path.join(dir, id + '.json');
 
@@ -57,20 +57,37 @@ function createPlans({ DATA, iso, runOnce }) {
     } catch { return null; }
   }
 
+  // Meeting: requirements, uiux, architecture and sales each give their view (in parallel, web research allowed),
+  // then the orchestrator merges the transcript into one plan. The transcript is kept on the plan.
+  const MEETING = ['requirements', 'uiux', 'architecture', 'sales'];
   async function run(p) {
     p.status = 'drafting';
     p.error = null;
     p.updated_at = iso();
     save(p);
-    const r = await runOnce(managerPrompt(p), { tools: 'WebSearch,WebFetch,Read', timeoutMs: 300000 });
-    const plan = r.ok ? parsePlan(r.text) : null;
+    const idea = 'Owner request: ' + p.request + (p.notes ? '\nOwner change notes to address: ' + p.notes : '');
+    const research = 'Research similar products on the web first (WebSearch, WebFetch). Then give your view in 5 to 8 short lines. Owner-facing text in Egyptian Arabic.';
+    const replies = await Promise.all(MEETING.map((role) => runOnce(
+      ['ROLE: meeting ' + role, agentBody(role), research, idea].join('\n\n'),
+      { tools: 'WebSearch,WebFetch,Read', timeoutMs: 300000 })
+      .then((r) => ({ agent: role, ok: r.ok, text: r.ok ? r.text.slice(0, 4000) : 'ERROR: ' + r.err }))));
+    p.transcript = replies;
+    save(p);
+    say('المدير: اجتماع الخطة خلص (' + replies.filter((r) => r.ok).length + ' من ' + MEETING.length + ' ردّوا). بدمج الآراء دلوقتي.');
+    const merged = await runOnce(
+      ['ROLE: merge', agentBody('orchestrator'),
+        'Merge the meeting below into ONE JSON plan with the same schema as before. Reply with JSON only.',
+        replies.map((r) => '## ' + r.agent + '\n' + r.text).join('\n\n'), idea].join('\n\n'),
+      { tools: 'Read', timeoutMs: 300000 });
+    const plan = merged.ok ? parsePlan(merged.text) : null;
     if (!plan) {
       p.status = 'failed';
-      p.error = r.ok ? 'manager reply was not a JSON plan' : r.err;
+      p.error = merged.ok ? 'manager reply was not a JSON plan' : merged.err;
     } else {
       p.status = 'waiting_approval';
       p.plan = plan;
       p.notes = null;
+      say('المدير: الخطة جاهزة وفي انتظار موافقتك.');
     }
     p.updated_at = iso();
     save(p);
