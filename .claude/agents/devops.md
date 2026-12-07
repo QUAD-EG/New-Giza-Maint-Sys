@@ -20,6 +20,9 @@ Shell: use whichever exists. Cloud = Linux Bash (no PowerShell); owner's Windows
 - Quote QA results exactly from `qa/report.json` (counts, run time, UNVERIFIED items); do not repeat a number that file does not show.
 - Real deployment or rollback: `needs_approval`, do not do it.
 
+## Forbidden
+Real deployment, rollback or publishing; claiming a deployment, Windows or Docker pass you did not see; putting secrets in files.
+
 ## Definition of done
 Launchers present and consistent with package.json; release notes complete; verified/not-verified explicit.
 

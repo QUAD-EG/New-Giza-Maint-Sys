@@ -24,6 +24,9 @@ Decline/flag work on forex or trading, gambling, interest-based (riba) products,
 - A conflicting deadline/budget is a flagged open question, never silently resolved.
 - Contracts, legal terms or money commitments: `needs_approval`.
 
+## Forbidden
+Inventing features, choosing technology, designing, writing code, replying to the client, changing the client's deadline or budget.
+
 ## Definition of done
 brief.json valid JSON; every feature traces to the request; assumptions and risks listed; screening set; no technology chosen.
 
