@@ -1,0 +1,82 @@
+{
+  "project_id": "P-005",
+  "project_name": "Clinic booking page (internal test)",
+  "document_type": "invoice",
+  "mode": "invoice",
+  "status": "draft_pending_owner_approval",
+  "generated_at": "2026-12-07T12:55:00Z",
+  "invoice_number": "UNASSIGNED (draft)",
+  "invoice_date": "2026-12-07",
+  "due_date": "UNKNOWN (owner to set)",
+  "client": {
+    "name": "UNKNOWN",
+    "type": "internal_test",
+    "note": "Owner internal test, no client. Nothing sent."
+  },
+  "source_quote": {
+    "path": "finance/quote.json",
+    "service_id": "landing-page",
+    "final_price": 8800,
+    "owner_approved": false,
+    "approval_gate_status": "passed-by-test (not an owner approval)"
+  },
+  "currency": "EGP",
+  "items": [
+    {
+      "id": "landing-page",
+      "description_ar": "صفحة حجز العيادة (landing-page) - خدمة ثابتة",
+      "pricing_type": "fixed",
+      "qty": 1,
+      "unit_price": 8000,
+      "amount": 8000
+    }
+  ],
+  "addons": [
+    {
+      "id": "extra-language-rtl",
+      "description_ar": "إضافة RTL (تخطيط عربي من اليمين لليسار) - 10% من سعر الخدمة",
+      "pricing_type": "percent",
+      "percent": 10,
+      "amount": 800,
+      "applied": true,
+      "owner_to_confirm": true
+    }
+  ],
+  "discounts": [],
+  "discounts_total": 0,
+  "subtotal": 8800,
+  "tax": "UNKNOWN (no tax rule in files; owner to confirm)",
+  "total": 8800,
+  "payment_schedule": [
+    {
+      "step": "upfront_on_quote_approval",
+      "pct": 50,
+      "amount": 4400,
+      "status": "example from pricing terms, owner to confirm"
+    },
+    {
+      "step": "on_delivery",
+      "pct": 50,
+      "amount": 4400,
+      "status": "example from pricing terms, owner to confirm"
+    }
+  ],
+  "payment_terms": [
+    "مثال — عدّلها: 50% مقدم عند الموافقة على عرض السعر، 50% عند التسليم (الفاتورة النهائية بموافقة المالك).",
+    "عرض السعر صالح 14 يوم."
+  ],
+  "amount_paid": 0,
+  "payment_status": "no payment recorded; draft only; never mark paid without owner action",
+  "payment_gateway": "not required (internal test, no client)",
+  "assumptions": [
+    "Items and amounts copied from finance/quote.json final_price 8800 (8000 base + 800 RTL add-on).",
+    "The quote itself is still awaiting owner approval; this invoice depends on it.",
+    "RTL add-on applied per quote. If the owner treats RTL as included in the base price, total becomes 8000 and payment split becomes 4000 + 4000.",
+    "Payment split 50/50 is the example in pricing terms (quote payment_split_example); owner to confirm.",
+    "Invoice number, due date and tax are not defined in any file; left UNKNOWN, not invented.",
+    "Scope per quote: one page with booking form (name, phone, preferred date). No booking storage, calendar or booking-system integration."
+  ],
+  "needs_approval": true,
+  "approval_reason_ar": "الفاتورة محتاجة موافقتك قبل أي إرسال، ومش هتتعتبر مدفوعة. ملاحظات: (1) عرض السعر نفسه لسه محتاج موافقتك، والمبلغ 8,800 ج.م مبني عليه؛ (2) أسعار landing-page في pricing.json أمثلة لسه؛ (3) إضافة RTL 800 ج.م تفضل ولا تتشال (يبقى الإجمالي 8,000)؛ (4) تقسيم الدفع 50/50 مثال؛ (5) رقم الفاتورة وتاريخ الاستحقاق والضريبة مش موجودين في الملفات.",
+  "summary_ar": "مسودة فاتورة داخلية لـ P-005 (اختبار بدون عميل): الإجمالي 8,800 ج.م = landing-page 8,000 + إضافة RTL 800، ومفيش خصومات. الحالة مسودة في انتظار موافقتك، ولم يُرسل شيء ولم يُسجَّل أي دفع. التكلفة والهامش UNKNOWN لأن مفيش أرقام tokens ولا تكلفة يوم داخلية."
+}

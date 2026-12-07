@@ -1,0 +1,151 @@
+{
+  "project_id": "P-005",
+  "agent": "review",
+  "mode": "test",
+  "reviewed_root": "projects/P-005/workspace/",
+  "inputs": ["architecture/arch.json", "workspace/ (read-only)", "review/report.json (round 1, for comparison)"],
+  "review_round": 2,
+  "round_note": "Loop 2 of max 2. Round 1 blocker (missing test/validate.test.js and test/fixtures/booking.json) is resolved. No escalation needed.",
+  "limitations": [
+    "Static review only. The reviewer has no shell, so node --test and npm test were not run. Test correctness was checked by reading each fixture case against validate.js.",
+    "Browser behaviour (CSP enforcement, focus order, contrast) is not executed here. Those are QA checks under NFR-2 and NFR-3.",
+    "No directory listing available. Files were checked by explicit path. workspace/.env confirmed absent."
+  ],
+  "verdict": "APPROVE",
+  "next_agent": "qa",
+  "verdict_reason": "Round 1 blocker resolved. validate.test.js and booking.json now exist, cover every CC-1 error code, and mark all fixtures test_data true. No critical or high finding remains. Open items are medium or lower and do not block QA. F-3 is an open owner or architecture decision and is not a blocker, as instructed.",
+  "checks": {
+    "injection": {"result": "pass", "evidence": "No server-side input is read. Client writes use textContent only (app.js lines 57-59 read values, 131-133 write them). No eval, Function, innerHTML or insertAdjacentHTML in public/ or src/."},
+    "broken_authorization": {"result": "pass", "evidence": "server.js lines 86-89 method guard (GET and HEAD only, 405 with Allow). Fixed allowlist at server.js lines 25-30. No auth by design."},
+    "path_traversal": {"result": "pass", "evidence": "server.js lines 105-111: exact-match Map lookup, file paths fixed at startup (lines 68-71). /..%2Fsecret returns 404 (server.test.js line 147)."},
+    "secrets": {"result": "pass", "evidence": "workspace/.env does not exist. No keys or tokens in the files read. config.js reads only PORT and HOST."},
+    "unsafe_input": {"result": "pass", "evidence": "Client-side validation through validate.js (CC-1). Server accepts no form data (API-6). Error bodies are fixed text (server.js lines 35-40). Startup errors do not echo values (config.js lines 25, 29, 39; config.test.js line 52)."},
+    "dependency_risk": {"result": "pass", "evidence": "package.json lines 10-14: no dependencies. Stdlib only."},
+    "csp": {"result": "pass", "evidence": "server.js lines 15-22 match arch.json api.common_response_headers. index.html has no inline script, handler or style attribute (lines 96-97 external only). styles.css has no url() or @import."},
+    "frontend_network_calls": {"result": "pass", "evidence": "No fetch, XHR, WebSocket or external URL in public/. index.html line 55 has method=dialog and no action."},
+    "frontend_storage": {"result": "pass", "evidence": "No localStorage, sessionStorage, IndexedDB or cookies in public/."},
+    "logging": {"result": "pass", "evidence": "server.js lines 62-65 and 98: method, pathname (no query), status, ms. server.test.js lines 201-213 check this."},
+    "contract_conformance_api": {"result": "pass", "evidence": "API-1 to API-6 match server.js. Error shape, HEAD without body, /api/health body, startup exit code 1 on bad PORT (server.test.js lines 266-280)."},
+    "contract_conformance_cc1": {"result": "partial", "evidence": "Error keys, codes and name, date and phone rules match CC-1 (validate.js lines 26-103). Only open point is the phone value returned on success (F-3, validate.js line 61). Owner has marked this as an open decision."},
+    "contract_conformance_design": {"result": "partial", "evidence": "Unchanged from round 1. Phone value in result follows the design spec, not arch AA-4 (F-3)."},
+    "accessibility_static": {"result": "pass", "evidence": "lang=ar dir=rtl (index.html line 2). Labels with for (lines 57, 64, 71). aria-describedby and aria-invalid managed in app.js lines 78-84. Focus moves to first invalid field (app.js line 163)."},
+    "tests": {"result": "pass", "evidence": "validate.test.js exists (vm-loaded CC-1 tests). booking.json exists with test_data true on every case and a unique id. Every CC-1 error code (name.required/length/chars, phone.required/format, preferredDate.required/invalid/past) has at least one invalid fixture (validate.test.js lines 78-90). Arabic-Indic digits (name and phone), 30 Feb, 29 Feb in non-leap year, and date equal to today are covered. test/config.test.js and test/server.test.js exist. package.json line 12 runs all three. The one todo test (F-3) is not a blocker."}
+  },
+  "findings": [
+    {
+      "id": "F-1",
+      "severity": "high",
+      "file": "projects/P-005/workspace/test/validate.test.js",
+      "line": 1,
+      "issue": "Round 1 blocker. Missing CC-1 test file and fixtures.",
+      "fix": "None needed. Resolved: file and fixtures now exist and meet NFR-5 (see checks.tests).",
+      "owner": "backend",
+      "status": "resolved"
+    },
+    {
+      "id": "F-2",
+      "severity": "low",
+      "file": "projects/P-005/workspace/package.json",
+      "line": 12,
+      "issue": "Round 1 medium, now partly resolved. scripts.test lists the three test files explicitly. arch.json repo_layout.scripts.test is 'node --test test/'. The explicit list runs all current files, but a future test file would be skipped silently.",
+      "fix": "Either set scripts.test to 'node --test test/' as arch specifies, or keep the list and have architecture accept the deviation in arch.json. Not blocking.",
+      "owner": "backend",
+      "status": "partially_resolved"
+    },
+    {
+      "id": "F-3",
+      "severity": "medium",
+      "file": "projects/P-005/workspace/public/validate.js",
+      "line": 61,
+      "issue": "Contract conflict on the phone value returned on success. validate.js line 61 returns the trimmed value as entered. arch.json AA-4 says the result shows the phone with spaces and hyphens removed. uiux design-spec says 'as entered'. The todo test at validate.test.js lines 164-167 follows AA-4 but is marked todo, so a wrong value does not fail the run. Owner has marked this as an open decision, not a blocker.",
+      "fix": "architecture decides one value and updates arch.json AA-4 and the CC-1 output text. If normalised, return stripPhoneSeparators(raw) at line 61. If as entered, change AA-4 and keep line 61. Then update the todo test to match the decision and remove the todo option.",
+      "owner": "architecture",
+      "status": "open_owner_decision"
+    },
+    {
+      "id": "F-4",
+      "severity": "low",
+      "file": "projects/P-005/workspace/public/validate.js",
+      "line": 56,
+      "issue": "Comment refers to 'stage.json approval_reason', a pipeline artifact that is not part of the code. The reference will go stale.",
+      "fix": "Replace lines 56-57 with a short statement of the chosen behaviour and its decision ID (for example 'AA-4, see arch.json'). Do this after F-3 is decided.",
+      "owner": "frontend",
+      "status": "open"
+    },
+    {
+      "id": "F-5",
+      "severity": "low",
+      "file": "projects/P-005/workspace/public/validate.js",
+      "line": 40,
+      "issue": "isNameCodePoint accepts any combining mark (MARK_RE, line 40) regardless of script. checkName (lines 44-53) does not require a letter. A name made only of marks and spaces passes, and a name may start with a mark. The arch.json reference pattern is ambiguous on this point.",
+      "fix": "architecture states whether a name needs at least one letter and whether a leading mark is allowed. Then frontend adds the check. Add a fixture for the chosen behaviour.",
+      "owner": "architecture",
+      "status": "open"
+    },
+    {
+      "id": "F-6",
+      "severity": "low",
+      "file": "projects/P-005/workspace/.nvmrc",
+      "line": 1,
+      "issue": "The file contains only '22'. arch.json stack.runtime says the exact patch is to be pinned here and is UNVERIFIED until pinned.",
+      "fix": "devops pins the verified Node 22 patch in .nvmrc and records the check in its stage artifact.",
+      "owner": "devops",
+      "status": "open"
+    },
+    {
+      "id": "F-7",
+      "severity": "low",
+      "file": "projects/P-005/workspace/src/server.js",
+      "line": 172,
+      "issue": "HOST accepts any address, including 0.0.0.0 (config.js lines 35-51). The page then goes out over plain HTTP with no auth. Nothing warns the operator. arch.json says TLS is required off localhost.",
+      "fix": "When the host is not loopback (127.0.0.1, ::1, localhost), write one line to stderr at startup that the test page is exposed over plain HTTP. Do not echo the value.",
+      "owner": "backend",
+      "status": "open"
+    },
+    {
+      "id": "F-8",
+      "severity": "low",
+      "file": "projects/P-005/workspace/test/server.test.js",
+      "line": 257,
+      "issue": "The NFR-4 static check only matches absolute http(s):// URLs. It misses protocol-relative (//host) references and does not scan styles.css for url() or @import.",
+      "fix": "Use /(?:https?:)?\\/\\//i on the four public files and add a check that styles.css has no url( or @import.",
+      "owner": "backend",
+      "status": "open"
+    },
+    {
+      "id": "F-9",
+      "severity": "info",
+      "file": "projects/P-005/workspace/public/app.js",
+      "line": 180,
+      "issue": "After a valid submit the result stays visible. Editing a field does not change it (onFieldInput returns early for valid fields, lines 181-184). The design does not define this state.",
+      "fix": "uiux decides: hide the result on field edit, or state that it shows the last submitted values. Frontend applies the choice.",
+      "owner": "uiux",
+      "status": "open"
+    },
+    {
+      "id": "F-10",
+      "severity": "info",
+      "file": "projects/P-005/workspace/public/app.js",
+      "line": 169,
+      "issue": "The catch path (lines 169-177) does not clear field error marks left by an earlier blocked submit. Reachable only through an unexpected exception.",
+      "fix": "Optional: clear field errors in the catch path, or note it in the QA script-error check.",
+      "owner": "frontend",
+      "status": "open"
+    }
+  ],
+  "positives": [
+    "Round 1 blocker closed with the right shape: validate.test.js loads validate.js in a vm context, JSON round-trips results, and covers every CC-1 error code.",
+    "booking.json is fake and marked test_data on the file and on every case. Each invalid case changes one field only, so expected errors are exact.",
+    "Fixture cases match validate.js line by line for the tricky inputs: Arabic-Indic digits, 30 Feb, 29 Feb in a non-leap year, date equal to today, and separators-only phone.",
+    "Security posture unchanged from round 1: exact allowlist, CSP on every response, textContent only, zero dependencies, no secrets."
+  ],
+  "questions_for_owner": [
+    "Confirm F-3: should the result show the phone as typed or with spaces and hyphens removed? This is still open and not blocking, as the owner has stated."
+  ],
+  "approval": {
+    "needed": false,
+    "reason": null
+  },
+  "started_at": "2026-12-07T12:20:00Z",
+  "finished_at": null
+}

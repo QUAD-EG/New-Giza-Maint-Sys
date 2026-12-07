@@ -1,0 +1,15 @@
+{
+  "name": "p-005-booking-page",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Internal test: single Arabic RTL booking-request page served by a zero-dependency Node 22 server.",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/config.test.js test/server.test.js test/validate.test.js"
+  },
+  "license": "UNLICENSED"
+}

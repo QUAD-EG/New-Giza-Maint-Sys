@@ -1,0 +1,89 @@
+{
+  "project_id": "P-005",
+  "project_name": "Clinic booking page (internal test)",
+  "mode": "launch",
+  "generated_at": "2026-12-07T12:45:00Z",
+  "status": "draft",
+  "draft_only": true,
+  "nothing_created_or_spent": true,
+  "needs_approval": true,
+  "approval_gates": ["new_campaign", "budget"],
+  "currency": "EGP",
+  "inputs_used": ["finance/quote.json", "company/pricing.json", "skills/ads-campaigns/SKILL.md"],
+  "inputs_not_read": ["intake/brief.json", "devops/release-notes.md"],
+  "offer": {
+    "service_id": "landing-page",
+    "page": "Clinic booking page (one page, booking form: name, phone, preferred date)",
+    "prices_in_ads": false,
+    "price_note": "Prices in pricing.json are examples (مثال — عدّلها); no price is used in ad copy."
+  },
+  "monthly_cap": {
+    "owner_cap_egp": null,
+    "status": "UNKNOWN",
+    "check": "Cannot be checked: no monthly cap was given in the task. Proposal is not validated against any cap.",
+    "action": "Owner must give the monthly cap before any budget is approved."
+  },
+  "campaigns": [
+    {
+      "id": "P-005-C1",
+      "name": "P-005 Clinic booking test",
+      "goal": "Leads",
+      "platform": ["Facebook", "Instagram"],
+      "placements": "automatic",
+      "status": "draft",
+      "audience": {
+        "location": "Egypt",
+        "ad_sets": [
+          { "id": "P-005-C1-AS1", "language": "Arabic", "location": "Cairo", "daily_egp": 50 },
+          { "id": "P-005-C1-AS2", "language": "Arabic", "location": "Giza", "daily_egp": 35 },
+          { "id": "P-005-C1-AS3", "language": "Arabic", "location": "Alexandria", "daily_egp": 25 },
+          { "id": "P-005-C1-AS4", "language": "Arabic", "location": "Delta cities", "daily_egp": 20 },
+          { "id": "P-005-C1-AS5", "language": "English", "location": "Cairo and Giza (test set)", "daily_egp": 20 }
+        ],
+        "age_range": "25-45",
+        "interests": "UNKNOWN until owner confirms the clinic specialty; start broad with business and small-business interests only if the owner agrees",
+        "custom_or_uploaded_audiences": "none; no client list uploaded (needs owner approval if added)"
+      },
+      "budget": {
+        "type": "daily",
+        "proposal_test": {
+          "daily_egp": 150,
+          "test_days": 7,
+          "total_egp": 1050
+        },
+        "proposal_scale_option": {
+          "daily_egp": 300,
+          "test_days": 7,
+          "total_egp": 2100
+        },
+        "proposed_budget_egp": 1050,
+        "assumption": "Amounts are ad spend only, not agency fees. Test budget is a proposal for owner decision; nothing is spent.",
+        "cap_check": "UNKNOWN (no owner cap given)"
+      },
+      "metrics_tracked": ["spend", "impressions", "reach", "frequency", "link_clicks", "CTR", "CPC", "leads", "CPL"],
+      "review": {
+        "first_review_after_days": 7,
+        "pause_rule": "Pause a variant when its spend reaches 100 EGP with 0 leads, or its CTR is clearly below the other variants. Suggestion only, needs owner approval.",
+        "hold_rule": "Hold and write 'not enough data' when the sample is small.",
+        "scale_rule": "Propose a 20% budget step only after several days of stable results. Suggestion only, needs owner approval.",
+        "fatigue_rule": "When frequency rises above about 3 and CTR falls together, propose new variants."
+      },
+      "lead_handoff": {
+        "destination": "company/sales/leads.json",
+        "source": "meta-ads",
+        "fields": ["campaign_id", "ad_variant_id"],
+        "personal_data": "stays in the lead file only"
+      },
+      "creatives_file": "account-manager/ads/creatives/P-005-variants.json"
+    }
+  ],
+  "owner_note_ar": "ده اقتراح حملة اختبار (Leads) على فيسبوك وإنستجرام لصفحة حجز العيادة، ومفيش حاجة اتعملت ولا اتصرف فيها. الميزانية المقترحة 150 ج.م يوميًا لمدة 7 أيام = 1,050 ج.م (وخيار توسعة 300 ج.م يوميًا = 2,100 ج.م). محتاجين منك: (1) سقف الإنفاق الشهري، لأنه مش متبلّغ لنا فمقدرناش نتحقق منه، (2) تخصص العيادة عشان نحدد الاهتمامات، (3) تأكيد إن الصفحة هتستقبل الحجوزات بشكل فعلي (الفورم حاليًا مش بيحفظ الحجوزات حسب الـ quote)، (4) الصور أو الفيديوهات من عندك.",
+  "assumptions": [
+    "Advertiser and clinic specialty are not in the provided inputs; audience interests are UNKNOWN until the owner confirms.",
+    "intake/brief.json was not among the inputs named in this task, so goal and offer are based on the project name and the quote scope.",
+    "Booking form has no storage or calendar integration per quote.md assumptions; ads must not promise a confirmed appointment until the owner confirms the booking flow.",
+    "Health-related ads: Meta may apply extra review; no health promises or claims are made in copy.",
+    "Meta budget minimums and CPL are not promised; no performance numbers are invented.",
+    "Ad account, payment method and page access are not created or changed by this agent."
+  ]
+}

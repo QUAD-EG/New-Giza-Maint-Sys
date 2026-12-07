@@ -1,0 +1,12 @@
+{
+  "agent": "intake",
+  "status": "done",
+  "summary_ar": "تم تجهيز brief لاختبار داخلي (P-005): صفحة حجز لعيادة بتعرض 3 خدمات وفورم حجز (اسم، تليفون، ميعاد مفضل) بتخطيط RTL. أسماء الخدمات ومكان حفظ الحجز مش محددين، فاتعملوا كافتراضات وفي أسئلة مفتوحة للمالك. مفيش موافقة مطلوبة. الخطوة الجاية: finance (quote mode).",
+  "artifacts": [
+    "intake/brief.json"
+  ],
+  "next_agent": "finance",
+  "approval_reason": null,
+  "started_at": "2026-12-07T11:30:00Z",
+  "finished_at": null
+}

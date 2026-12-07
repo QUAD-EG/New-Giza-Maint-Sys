@@ -1,0 +1,1 @@
+internal test: a small Arabic-speaking clinic booking page (one page, list of 3 services, a booking form with name, phone and preferred date; RTL). Owner test only, no client.

@@ -1,0 +1,336 @@
+{
+  "test_data": true,
+  "description": "Fake booking inputs for CC-1 validate_booking (P-005). All values are fake. 'today' is fixed so results do not depend on the run date. Invalid cases change one field only; the other fields are valid, so expect.errors lists only the tested key.",
+  "today": "2026-12-07",
+  "cases": [
+    {
+      "id": "valid-basic",
+      "test_data": true,
+      "rule": "all fields valid",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-name-arabic",
+      "test_data": true,
+      "rule": "name: Arabic letters and single space",
+      "input": { "name": "اختبار مستخدم", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "اختبار مستخدم", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-name-whitespace-normalised",
+      "test_data": true,
+      "rule": "name: trim and collapse whitespace runs to one space",
+      "input": { "name": "  Test \t  User  ", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-name-combining-mark",
+      "test_data": true,
+      "rule": "name: Latin letter followed by combining mark (M)",
+      "input": { "name": "José Test", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "José Test", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-name-two-letters",
+      "test_data": true,
+      "rule": "name: minimum length 2 code points",
+      "input": { "name": "Ab", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Ab", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-phone-international-separators",
+      "test_data": true,
+      "rule": "phone: + prefix, spaces and hyphens removed before format check",
+      "input": { "name": "Test User", "phone": "+20 100-000 0000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-phone-8-digits",
+      "test_data": true,
+      "rule": "phone: minimum 8 digits",
+      "input": { "name": "Test User", "phone": "12345678", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-phone-15-digits",
+      "test_data": true,
+      "rule": "phone: maximum 15 digits",
+      "input": { "name": "Test User", "phone": "123456789012345", "preferredDate": "2026-12-08" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-08" } }
+    },
+    {
+      "id": "valid-date-today",
+      "test_data": true,
+      "rule": "preferredDate: equal to today is accepted",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026-12-07" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-07" } }
+    },
+    {
+      "id": "valid-date-leap-day",
+      "test_data": true,
+      "rule": "preferredDate: 29 February in a leap year",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2028-02-29" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2028-02-29" } }
+    },
+    {
+      "id": "valid-date-year-end",
+      "test_data": true,
+      "rule": "preferredDate: last day of a year",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026-12-31" },
+      "expect": { "ok": true, "errors": {}, "values": { "name": "Test User", "preferredDate": "2026-12-31" } }
+    },
+    {
+      "id": "invalid-name-required-empty",
+      "test_data": true,
+      "rule": "name.required",
+      "input": { "name": "", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "required" } }
+    },
+    {
+      "id": "invalid-name-required-blank",
+      "test_data": true,
+      "rule": "name.required (whitespace only is empty after trim)",
+      "input": { "name": " \t \n ", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "required" } }
+    },
+    {
+      "id": "invalid-name-length-one",
+      "test_data": true,
+      "rule": "name.length (1 code point)",
+      "input": { "name": "A", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "length" } }
+    },
+    {
+      "id": "invalid-name-chars-latin-digit",
+      "test_data": true,
+      "rule": "name.chars (ASCII digit)",
+      "input": { "name": "Test 2", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-name-chars-arabic-indic-digit",
+      "test_data": true,
+      "rule": "name.chars (Arabic-Indic digit U+0663)",
+      "input": { "name": "محمد ٣", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-name-chars-apostrophe",
+      "test_data": true,
+      "rule": "name.chars (apostrophe; owner to confirm, arch R-2 / A-6)",
+      "input": { "name": "O'Brien", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-name-chars-symbol",
+      "test_data": true,
+      "rule": "name.chars (@)",
+      "input": { "name": "Test@User", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-name-chars-cyrillic",
+      "test_data": true,
+      "rule": "name.chars (Cyrillic letter is not Arabic or Latin)",
+      "input": { "name": "Иван Test", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-name-chars-emoji",
+      "test_data": true,
+      "rule": "name.chars (emoji)",
+      "input": { "name": "Test 😀", "phone": "01000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "chars" } }
+    },
+    {
+      "id": "invalid-phone-required-empty",
+      "test_data": true,
+      "rule": "phone.required",
+      "input": { "name": "Test User", "phone": "", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "required" } }
+    },
+    {
+      "id": "invalid-phone-required-separators-only",
+      "test_data": true,
+      "rule": "phone.required (empty after removing spaces and hyphens)",
+      "input": { "name": "Test User", "phone": " - - ", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "required" } }
+    },
+    {
+      "id": "invalid-phone-format-letters",
+      "test_data": true,
+      "rule": "phone.format (letters)",
+      "input": { "name": "Test User", "phone": "010ABC0000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-too-short",
+      "test_data": true,
+      "rule": "phone.format (7 digits)",
+      "input": { "name": "Test User", "phone": "1234567", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-too-long",
+      "test_data": true,
+      "rule": "phone.format (16 digits)",
+      "input": { "name": "Test User", "phone": "1234567890123456", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-plus-only",
+      "test_data": true,
+      "rule": "phone.format (plus sign without digits)",
+      "input": { "name": "Test User", "phone": "+", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-double-plus",
+      "test_data": true,
+      "rule": "phone.format (only one leading plus allowed)",
+      "input": { "name": "Test User", "phone": "++201000000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-inner-plus",
+      "test_data": true,
+      "rule": "phone.format (plus not at start)",
+      "input": { "name": "Test User", "phone": "0100+000000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-arabic-indic-digits",
+      "test_data": true,
+      "rule": "phone.format (Arabic-Indic digits are not ASCII digits)",
+      "input": { "name": "Test User", "phone": "٠١٠٠٠٠٠٠٠٠٠", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-parentheses",
+      "test_data": true,
+      "rule": "phone.format (parentheses are not removed)",
+      "input": { "name": "Test User", "phone": "(0100) 000 0000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-phone-format-dot",
+      "test_data": true,
+      "rule": "phone.format (dot separator is not removed)",
+      "input": { "name": "Test User", "phone": "0100.000.0000", "preferredDate": "2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "phone": "format" } }
+    },
+    {
+      "id": "invalid-date-required-empty",
+      "test_data": true,
+      "rule": "preferredDate.required",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "required" } }
+    },
+    {
+      "id": "invalid-date-format-slashes",
+      "test_data": true,
+      "rule": "preferredDate.invalid (slashes)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026/12/08" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-format-single-digit-day",
+      "test_data": true,
+      "rule": "preferredDate.invalid (day must be two digits)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026-12-8" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-format-day-first",
+      "test_data": true,
+      "rule": "preferredDate.invalid (DD-MM-YYYY order)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "08-12-2026" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-format-compact",
+      "test_data": true,
+      "rule": "preferredDate.invalid (no separators)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "20261208" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-format-leading-space",
+      "test_data": true,
+      "rule": "preferredDate.invalid (leading space)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": " 2026-12-08" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-feb-30",
+      "test_data": true,
+      "rule": "preferredDate.invalid (30 February)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-02-30" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-feb-29-non-leap",
+      "test_data": true,
+      "rule": "preferredDate.invalid (29 February in a non-leap year)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-02-29" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-apr-31",
+      "test_data": true,
+      "rule": "preferredDate.invalid (31 April)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-04-31" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-month-13",
+      "test_data": true,
+      "rule": "preferredDate.invalid (month 13)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-13-01" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-month-00",
+      "test_data": true,
+      "rule": "preferredDate.invalid (month 00)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-00-10" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-day-00",
+      "test_data": true,
+      "rule": "preferredDate.invalid (day 00)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2027-01-00" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "invalid" } }
+    },
+    {
+      "id": "invalid-date-past-yesterday",
+      "test_data": true,
+      "rule": "preferredDate.past (one day before today)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2026-12-06" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "past" } }
+    },
+    {
+      "id": "invalid-date-past-last-year",
+      "test_data": true,
+      "rule": "preferredDate.past (previous year)",
+      "input": { "name": "Test User", "phone": "01000000000", "preferredDate": "2025-12-31" },
+      "expect": { "ok": false, "values": null, "errors": { "preferredDate": "past" } }
+    },
+    {
+      "id": "invalid-all-fields-empty",
+      "test_data": true,
+      "rule": "name.required, phone.required, preferredDate.required together",
+      "input": { "name": "", "phone": "", "preferredDate": "" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "required", "phone": "required", "preferredDate": "required" } }
+    },
+    {
+      "id": "invalid-all-fields-mixed-codes",
+      "test_data": true,
+      "rule": "name.length, phone.format, preferredDate.past together",
+      "input": { "name": "A", "phone": "abc", "preferredDate": "2026-12-06" },
+      "expect": { "ok": false, "values": null, "errors": { "name": "length", "phone": "format", "preferredDate": "past" } }
+    }
+  ]
+}

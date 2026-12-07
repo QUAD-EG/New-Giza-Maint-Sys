@@ -1,0 +1,175 @@
+{
+  "project_id": "P-005",
+  "agent": "requirements",
+  "mode": "test",
+  "created_at": "2026-12-07T11:34:00Z",
+  "sources": ["intake/brief.json", "orchestrator/plan.json"],
+  "status": "done",
+  "conflicts": [],
+  "assumptions": [
+    {"id": "A-1", "text": "Service names are placeholders 'Service 1', 'Service 2', 'Service 3'; each has placeholder description text. No prices or real descriptions are shown.", "source": "brief.assumptions[0]; plan T01; plan D2"},
+    {"id": "A-2", "text": "Booking destination in test mode is display-only: no storage, no email, no submission of form values to any server. Any change is a scope change needing approval.", "source": "brief.assumptions[1]; plan D1"},
+    {"id": "A-3", "text": "Phone format is not specified by the brief. Assumed: optional leading '+', then 8 to 15 digits (0-9); spaces and hyphens are ignored before the count.", "source": "brief.assumptions[2]; plan T01"},
+    {"id": "A-4", "text": "Preferred date format is not specified. Assumed: calendar date input, value must be a valid date not earlier than the current day. No time of day is collected.", "source": "brief.assumptions[2]; plan T01"},
+    {"id": "A-5", "text": "All three form fields are required. The form has no other fields.", "source": "brief.features[2]; brief.constraints[2]"},
+    {"id": "A-6", "text": "Name: 2 to 100 characters after trimming, Arabic or Latin letters, spaces allowed. Assumed default, not given by the brief.", "source": "assumption (not in brief)"},
+    {"id": "A-7", "text": "Arabic is the only language. No language switcher.", "source": "brief.assumptions[3]; plan D3"},
+    {"id": "A-8", "text": "Numeric targets in NFR-1 to NFR-6 are proposed defaults because the brief gives none. Owner to confirm.", "source": "assumption (not in brief)"},
+    {"id": "A-9", "text": "Mobile responsiveness is not in the brief and is not a requirement. It is an open decision (D6), not added to scope.", "source": "plan D6; brief.constraints[2]"},
+    {"id": "A-10", "text": "Validation and submit outcome run client-side only (test mode). With JavaScript disabled the form outcome is not shown; this is accepted for test.", "source": "plan T03"},
+    {"id": "A-11", "text": "Success criteria are derived from the listed features.", "source": "brief.assumptions[4]"}
+  ],
+  "user_stories": [
+    {
+      "id": "US-1",
+      "story": "As an Arabic-speaking patient, I want to see the clinic's 3 services on one page, so that I can see what I can book.",
+      "priority": "must",
+      "trace": {"brief": ["features[1]", "success_criteria[1]"]},
+      "requirements": ["FR-2", "FR-3", "NFR-3"],
+      "acceptance": [
+        {"id": "AC-1.1", "given": "the page is opened", "when": "loading completes", "then": "exactly 3 service blocks are visible, each with a name and placeholder text"},
+        {"id": "AC-1.2", "given": "the 3 service blocks are visible", "when": "the page is inspected", "then": "no price, real service name, or real description appears"}
+      ]
+    },
+    {
+      "id": "US-2",
+      "story": "As an Arabic-speaking patient, I want a booking form with name, phone and preferred date, so that I can enter my booking request.",
+      "priority": "must",
+      "trace": {"brief": ["features[2]", "success_criteria[2]"]},
+      "requirements": ["FR-4", "FR-5", "FR-11"],
+      "acceptance": [
+        {"id": "AC-2.1", "given": "the page is opened", "when": "the booking form is viewed", "then": "exactly 3 fields are present: name, phone, preferred date, each with a visible Arabic label"},
+        {"id": "AC-2.2", "given": "the form is viewed", "when": "the fields are checked", "then": "no other input fields exist"}
+      ]
+    },
+    {
+      "id": "US-3",
+      "story": "As a patient, I want the form to check my entries and show a result, so that I know whether my request is valid. In test mode nothing is stored or sent.",
+      "priority": "must",
+      "trace": {"brief": ["features[2]", "assumptions[1]", "constraints[0]"], "plan": ["D1", "T04"]},
+      "requirements": ["FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10", "NFR-5"],
+      "acceptance": [
+        {"id": "AC-3.1", "given": "all 3 fields are valid", "when": "the user submits", "then": "the entered values are shown back on the page and no value is stored or sent"},
+        {"id": "AC-3.2", "given": "one or more fields are empty or invalid", "when": "the user submits", "then": "submission is blocked, a message in Arabic appears next to each invalid field, and entered values are kept"},
+        {"id": "AC-3.3", "given": "a valid submission", "when": "it is processed", "then": "0 network requests carry the form values"}
+      ]
+    },
+    {
+      "id": "US-4",
+      "story": "As an Arabic-speaking patient, I want the page to read right-to-left, so that the layout and form feel natural.",
+      "priority": "must",
+      "trace": {"brief": ["features[3]", "success_criteria[3]", "constraints[1]", "risks[2]"]},
+      "requirements": ["FR-11", "FR-12"],
+      "acceptance": [
+        {"id": "AC-4.1", "given": "the page is opened", "when": "the document is inspected", "then": "the html element has dir=\"rtl\" and lang=\"ar\""},
+        {"id": "AC-4.2", "given": "the page is rendered", "when": "text and each form input are checked", "then": "text, labels and inputs align right-to-left, and no input is clipped or mirrored incorrectly"}
+      ]
+    },
+    {
+      "id": "US-5",
+      "story": "As the owner, I want the deliverable to be one page, so that the test matches the brief.",
+      "priority": "must",
+      "trace": {"brief": ["features[0]", "success_criteria[0]"]},
+      "requirements": ["FR-1"],
+      "acceptance": [
+        {"id": "AC-5.1", "given": "the deliverable is opened", "when": "all content is reviewed", "then": "all content is on one HTML page with no links to other pages of the site"}
+      ]
+    },
+    {
+      "id": "US-6",
+      "story": "As the owner, I want each of the 4 success criteria to have a pass or fail result, so that I can accept or reject the internal test.",
+      "priority": "must",
+      "trace": {"brief": ["success_criteria[0..3]"], "plan": ["T08"]},
+      "requirements": ["FR-1", "FR-2", "FR-4", "FR-11"],
+      "acceptance": [
+        {"id": "AC-6.1", "given": "QA has run the checks", "when": "the results are reported", "then": "each of the 4 success criteria has a pass or fail result"}
+      ]
+    },
+    {
+      "id": "US-7",
+      "story": "As the owner, I want all sample and test entries to be fake, so that no personal data is handled in test.",
+      "priority": "must",
+      "trace": {"brief": ["risks[0]", "constraints[0]"], "plan": ["T06", "T08"]},
+      "requirements": ["FR-13", "NFR-4"],
+      "acceptance": [
+        {"id": "AC-7.1", "given": "sample values are shown or used in tests", "when": "they are inspected", "then": "all sample values are fake and marked as test data"}
+      ]
+    }
+  ],
+  "functional_requirements": [
+    {"id": "FR-1", "text": "The deliverable is a single page containing all content and the booking form.", "trace": "features[0]; US-5"},
+    {"id": "FR-2", "text": "The page shows exactly 3 service blocks. Each has a placeholder name ('Service 1', 'Service 2', 'Service 3') and placeholder text.", "trace": "features[1]; success_criteria[1]; A-1; US-1, US-6"},
+    {"id": "FR-3", "text": "The page shows no price, real service name, or real service description.", "trace": "out_of_scope[2]; US-1"},
+    {"id": "FR-4", "text": "The booking form has exactly 3 input fields: name (text), phone (tel), preferred date (date). No other fields.", "trace": "features[2]; success_criteria[2]; A-5; US-2, US-6"},
+    {"id": "FR-5", "text": "All 3 fields are required. Submitting with any empty field is blocked and shows an Arabic error next to each empty field.", "trace": "A-5; US-2, US-3"},
+    {"id": "FR-6", "text": "Name is valid when it has 2 to 100 characters after trimming, uses Arabic or Latin letters, and contains spaces only as separators.", "trace": "A-6; US-3"},
+    {"id": "FR-7", "text": "Phone is valid when, after removing spaces and hyphens, it has an optional leading '+' followed by 8 to 15 digits (0-9).", "trace": "A-3; US-3"},
+    {"id": "FR-8", "text": "Preferred date is valid when it is a real calendar date that is not earlier than the current day.", "trace": "A-4; US-3"},
+    {"id": "FR-9", "text": "When all fields are valid, the page shows the entered values back to the user. Nothing is stored or sent (display-only in test).", "trace": "assumptions[1]; plan D1; US-3"},
+    {"id": "FR-10", "text": "When submission is blocked, entered values in all fields are kept.", "trace": "US-3"},
+    {"id": "FR-11", "text": "The html element has dir=\"rtl\" and lang=\"ar\". Labels, service blocks, messages and form inputs follow right-to-left direction.", "trace": "features[3]; success_criteria[3]; constraints[1]; risks[2]; US-2, US-4"},
+    {"id": "FR-12", "text": "All visible text is Arabic. There is no language switcher.", "trace": "constraints[1]; A-7; US-4"},
+    {"id": "FR-13", "text": "All sample and placeholder values are fake and labelled as test data.", "trace": "risks[0]; constraints[0]; US-7"}
+  ],
+  "non_functional_requirements": [
+    {"id": "NFR-1", "category": "performance", "text": "p95 full page load is under 3 s on a 10 Mbps connection with 100 ms round-trip time. Total page transfer is under 500 KB.", "measure": "p95 of 20 cold loads", "basis": "A-8"},
+    {"id": "NFR-2", "category": "compatibility", "text": "The page renders and passes all FR checks on the latest 2 major versions of Chrome, Firefox, Safari and Edge (desktop).", "measure": "100% of FR checks pass on each browser", "basis": "A-8; A-9"},
+    {"id": "NFR-3", "category": "accessibility", "text": "Body text contrast is at least 4.5:1. Every input has a programmatically linked label. All controls are reachable with the Tab key and show a visible focus state.", "measure": "0 critical findings in an automated accessibility scan; manual Tab check passes", "basis": "A-8 (WCAG 2.1 AA)"},
+    {"id": "NFR-4", "category": "security and privacy", "text": "No third-party scripts or trackers. No network request carries form values. No real personal data is stored in the project or test data. No secrets are stored in files.", "measure": "0 third-party requests and 0 form-value requests in a network capture during QA", "basis": "constraints[0]; risks[0]; plan T06"},
+    {"id": "NFR-5", "category": "reliability", "text": "Every invalid submission in the validation test set is blocked. No uncaught JavaScript error appears on submit.", "measure": "100% of invalid fixtures blocked; 0 console errors on submit", "basis": "FR-5 to FR-8"},
+    {"id": "NFR-6", "category": "availability", "text": "No SLA in test mode. The page loads successfully in all QA sessions.", "measure": "10 of 10 consecutive loads succeed during QA", "basis": "A-8"}
+  ],
+  "edge_cases": [
+    {"id": "EC-1", "case": "Name is only spaces or has 1 character", "expected": "Rejected with Arabic error (FR-6)", "trace": "FR-6"},
+    {"id": "EC-2", "case": "Name mixes Arabic and Latin letters", "expected": "Accepted (FR-6)", "trace": "FR-6"},
+    {"id": "EC-3", "case": "Phone with spaces or hyphens, e.g. '010 1234 5678'", "expected": "Accepted after normalisation (FR-7)", "trace": "FR-7"},
+    {"id": "EC-4", "case": "Phone with 7 digits or 16 digits", "expected": "Rejected (FR-7)", "trace": "FR-7"},
+    {"id": "EC-5", "case": "Phone with letters or Arabic-Indic digits (e.g. ٠١٠)", "expected": "Rejected; only 0-9 accepted (A-3, FR-7)", "trace": "FR-7"},
+    {"id": "EC-6", "case": "Phone with '+' not at the start", "expected": "Rejected (FR-7)", "trace": "FR-7"},
+    {"id": "EC-7", "case": "Preferred date is today", "expected": "Accepted (FR-8)", "trace": "FR-8"},
+    {"id": "EC-8", "case": "Preferred date is yesterday or earlier", "expected": "Rejected (FR-8)", "trace": "FR-8"},
+    {"id": "EC-9", "case": "Preferred date cleared or invalid (e.g. 31 February)", "expected": "Rejected (FR-5, FR-8)", "trace": "FR-5, FR-8"},
+    {"id": "EC-10", "case": "Submit pressed twice quickly with valid data", "expected": "Same display result; no duplicate entries (nothing stored)", "trace": "FR-9"},
+    {"id": "EC-11", "case": "Browser autofill fills phone or name", "expected": "Validation applies the same way (FR-5 to FR-7)", "trace": "FR-5 to FR-7"},
+    {"id": "EC-12", "case": "JavaScript disabled", "expected": "Page content still visible; form outcome not shown (A-10)", "trace": "A-10"},
+    {"id": "EC-13", "case": "Page opened in a non-Arabic browser locale", "expected": "Page still shows Arabic and RTL (FR-11, FR-12)", "trace": "FR-11, FR-12"}
+  ],
+  "error_cases": [
+    {"id": "ERR-1", "case": "Required field empty on submit", "behaviour": "Submission blocked; Arabic error next to each empty field; entered values kept", "trace": "FR-5, FR-10"},
+    {"id": "ERR-2", "case": "Invalid name, phone or date on submit", "behaviour": "Submission blocked; Arabic error next to each invalid field; other values kept", "trace": "FR-6 to FR-8, FR-10"},
+    {"id": "ERR-3", "case": "Client-side script error during submit", "behaviour": "No partial result shown; error is visible in console for QA; no data sent", "trace": "NFR-5, NFR-4"},
+    {"id": "ERR-4", "case": "Page fails to load", "behaviour": "QA records failure in NFR-6 count; no fallback content required", "trace": "NFR-6"}
+  ],
+  "traceability": {
+    "brief_to_requirements": {
+      "features[0] One page": ["FR-1", "US-5"],
+      "features[1] List of 3 services": ["FR-2", "FR-3", "US-1"],
+      "features[2] Booking form name, phone, preferred date": ["FR-4", "FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "US-2", "US-3"],
+      "features[3] RTL layout": ["FR-11", "FR-12", "US-4"],
+      "success_criteria[0] Single page delivered": ["FR-1", "US-5", "US-6"],
+      "success_criteria[1] Exactly 3 services": ["FR-2", "US-1", "US-6"],
+      "success_criteria[2] Form has name, phone, preferred date": ["FR-4", "US-2", "US-6"],
+      "success_criteria[3] Page renders RTL": ["FR-11", "US-4", "US-6"]
+    },
+    "story_to_requirements": {
+      "US-1": ["FR-2", "FR-3", "NFR-3"],
+      "US-2": ["FR-4", "FR-5", "FR-11"],
+      "US-3": ["FR-5", "FR-6", "FR-7", "FR-8", "FR-9", "FR-10", "NFR-5"],
+      "US-4": ["FR-11", "FR-12"],
+      "US-5": ["FR-1"],
+      "US-6": ["FR-1", "FR-2", "FR-4", "FR-11"],
+      "US-7": ["FR-13", "NFR-4"]
+    }
+  },
+  "open_questions_for_owner": [
+    {"id": "Q-1", "topic": "Service names and short descriptions (plan D2)", "blocking": false, "default_used": "Service 1-3 placeholders"},
+    {"id": "Q-2", "topic": "Booking destination: display only, storage, or email (plan D1)", "blocking": false, "default_used": "Display only; any storage or email is a scope change needing approval"},
+    {"id": "Q-3", "topic": "Languages beyond Arabic (plan D3)", "blocking": false, "default_used": "Arabic only"},
+    {"id": "Q-4", "topic": "Mobile responsiveness mentioned in quote but not in brief (plan D6)", "blocking": false, "default_used": "Not required; not added to scope"},
+    {"id": "Q-5", "topic": "Confirm numeric defaults in NFR-1 to NFR-6 (A-8)", "blocking": false, "default_used": "Proposed defaults listed above"}
+  ],
+  "out_of_scope_for_requirements": ["Pricing and RTL add-on (plan D4, D5) belong to finance", "Layout, screens and stack choices belong to uiux and architecture"],
+  "needs_approval": false,
+  "approval_reason": null,
+  "next_agent": "uiux"
+}

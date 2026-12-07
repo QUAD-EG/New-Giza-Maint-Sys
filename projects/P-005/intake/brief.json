@@ -1,0 +1,52 @@
+{
+  "project_id": "P-005",
+  "project_name": "Clinic booking page (internal test)",
+  "client": "Internal test, no client (owner test only)",
+  "mode": "test",
+  "goal": "internal test: a small Arabic-speaking clinic booking page",
+  "users": [
+    "Arabic-speaking patients booking an appointment (assumption)"
+  ],
+  "features": [
+    "One page",
+    "List of 3 services",
+    "Booking form with name, phone and preferred date",
+    "RTL layout"
+  ],
+  "constraints": [
+    "Internal owner test only: nothing sent, published, or spent",
+    "Arabic-speaking audience, RTL layout",
+    "Only the features listed above"
+  ],
+  "success_criteria": [
+    "Single page is delivered",
+    "Page lists exactly 3 services",
+    "Booking form contains name, phone and preferred date fields",
+    "Page renders right-to-left"
+  ],
+  "out_of_scope": [
+    "Any feature not listed in features (assumption)",
+    "Real client data, real bookings, or live publishing (test only)",
+    "Service names, descriptions and prices (not provided; see open questions)"
+  ],
+  "assumptions": [
+    "Service names, descriptions and prices are not given; placeholders will be used until the owner defines them.",
+    "Where submitted bookings go (storage, email, or display only) is not specified; left for later stages.",
+    "Phone and date field formats are not specified.",
+    "Arabic is the only language required; no language switcher.",
+    "Success criteria are derived from the listed features (assumption)."
+  ],
+  "risks": [
+    "The form collects personal data (name, phone); test with fake data only.",
+    "Missing service details and booking destination may cause rework later.",
+    "RTL layout needs checking on the form inputs, not only the text."
+  ],
+  "open_questions": [
+    "أسماء الخدمات الثلاثة ووصف مختصر ليها إيه؟ (لو مش موجودة، هنستخدم أسماء مؤقتة)",
+    "الحجز المفروض يتسجل فين بعد ما الفورم يتبعت (يتخزن، يتبعت على إيميل، ولا بس يظهر على الصفحة)؟",
+    "محتاجين أي لغة تانية جنب العربي ولا العربي بس؟"
+  ],
+  "needs_approval": false,
+  "approval_reason": null,
+  "next_agent": "finance"
+}

@@ -1,0 +1,125 @@
+# P-005 booking page, version 0.1.0 (internal test). DESIGN ONLY.
+# Nothing is deployed, no monitor is set up, no notification channel is configured.
+# Every alert has active: false. Activation needs owner approval (hosting decision D-1, release-notes).
+# Sources: devops/release-notes.md, log.md. qa/ folder not present (no qa/report.json).
+
+meta:
+  project: P-005
+  version: 0.1.0
+  mode: test
+  status: design_only
+  task_time: "2026-12-07T12:58:00Z"
+  note: >-
+    Local test run only (127.0.0.1:3000). No external host, so SLOs and alerts have no live
+    data yet. Targets marked ASSUMPTION are not confirmed by the owner (release-notes D-3).
+
+probe:
+  name: health
+  method: GET
+  path: /api/health
+  default_url: http://127.0.0.1:3000/api/health   # PORT default 3000, HOST default 127.0.0.1
+  expect_status: 200
+  expect_body: {"status": "ok", "mode": "test"}
+  interval: 60s          # ASSUMPTION
+  timeout: 5s            # ASSUMPTION
+  location: not chosen   # depends on hosting decision D-1; no probe runs now
+  status_codes:
+    - "503: reserved for a dependency being down (arch). The app has no dependency (ADR-002, no DB), so 503 is not expected."
+
+slos:
+  - id: SLO-1
+    name: availability
+    sli: successful health probes / total health probes (200 and body status "ok")
+    target: 99.0%          # ASSUMPTION (small-app default, not in spec)
+    window: 30d
+    error_budget: 7.2h per 30d   # 1% of 720h
+    status: ASSUMPTION, owner to confirm
+  - id: SLO-2
+    name: latency
+    sli: p95 server response time for GET /api/health and GET / (static page)
+    target: p95 <= 500ms   # ASSUMPTION
+    window: 30d
+    status: ASSUMPTION, owner to confirm
+  - id: SLO-3
+    name: error_rate
+    sli: 5xx responses / all responses (4xx client errors are not counted)
+    target: "< 0.5%"       # ASSUMPTION
+    window: 30d
+    status: ASSUMPTION, owner to confirm
+
+metrics_source:
+  status: not chosen   # ASSUMPTION: the route list in release-notes shows no metrics endpoint
+  options:
+    - access log of the server, aggregated by a log tool (not chosen)
+    - reverse proxy metrics, only if hosting adds a proxy (not chosen)
+
+alerts:
+  - id: ALERT-1
+    name: HealthDown
+    active: false
+    condition: health probe fails (connection refused, timeout, or status other than 200)
+    for: 3m              # 3 consecutive failed probes; a single failure never pages
+    severity: critical   # pages
+    owner_agent: devops
+    runbook: >-
+      1) Check the server process is running (start.cmd / sh start.sh output).
+      2) Check PORT and HOST: an invalid value stops startup with exit code 1 (release-notes).
+      3) Restart by hand. No automatic restart or rollback: needs_approval.
+    inhibits: [ALERT-3, ALERT-4]
+
+  - id: ALERT-2
+    name: HealthBodyUnexpected
+    active: false
+    condition: probe returns 200 but body status is not "ok", or mode is not the expected mode
+    expected_mode: "test"   # ASSUMPTION for the test run; production mode value not defined
+    for: 5m
+    severity: warning       # ticket, no page
+    owner_agent: backend
+    runbook: Compare the running build with workspace/package.json version 0.1.0 and the mode env setting.
+
+  - id: ALERT-3
+    name: ErrorRateHigh
+    active: false
+    condition_critical: 5xx ratio > 5% over 5m, with at least 20 requests in the window
+    condition_warning: 5xx ratio > 0.5% over 30m, with at least 50 requests in the window
+    severity: critical (first condition) / warning (second condition)
+    owner_agent: backend
+    runbook: Read the server log for the 5xx stack lines; check the last change in release-notes.
+    inhibited_by: [ALERT-1]
+
+  - id: ALERT-4
+    name: LatencyP95High
+    active: false
+    condition: p95 > 500ms over 15m, with at least 50 requests in the window
+    for: 15m
+    severity: warning
+    owner_agent: backend
+    runbook: Check the host CPU and the request mix (static files vs API). Ticket only.
+    inhibited_by: [ALERT-1]
+
+  - id: ALERT-5
+    name: TLSCertificateExpiring
+    active: false
+    condition: TLS certificate expires within 14 days
+    applies_only_if: public or shared hosting is chosen (D-1). TLS is required off localhost (arch security.transport).
+    severity: warning
+    owner_agent: devops
+    runbook: Renew the certificate. Any paid or third-party host needs owner approval.
+
+not_alerted:
+  - "Backup missed: not applicable, no data is stored (ADR-002, FR-9, NFR-4)."
+  - "Database unreachable: no database (ADR-002)."
+  - "Single 401, 403, 429 or lockout: no auth or lockout exists in this app; do not add such alerts."
+  - "Single 5xx or single failed probe: noise. Rules use windows and minimum request counts."
+  - "Test-run failures (npm test, CI, Docker): these are CI or review signals, not production alerts."
+
+noise_rules:
+  - Every alert has a for window or a minimum request count.
+  - Only HealthDown pages. Other alerts are warnings (tickets).
+  - Latency and error alerts are inhibited while HealthDown fires.
+
+activation_checklist_needs_owner:
+  - Choose hosting and TLS (D-1). Until then nothing is active.
+  - Confirm SLO numbers (D-3).
+  - Choose the metrics source and the notification channel. Nothing is sent or configured by monitoring.
+  - Confirm expected mode value for ALERT-2.

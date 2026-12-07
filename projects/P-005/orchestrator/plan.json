@@ -1,0 +1,197 @@
+{
+  "project_id": "P-005",
+  "project_name": "Clinic booking page (internal test)",
+  "mode": "test",
+  "created_at": "2026-12-07T11:32:00Z",
+  "owner_agent": "orchestrator",
+  "inputs": ["intake/brief.json", "finance/quote.json"],
+  "scope_ref": {
+    "features": ["One page", "List of 3 services", "Booking form: name, phone, preferred date", "RTL layout"],
+    "out_of_scope": ["Booking storage, email routing, booking system", "Extra languages", "Real data or live publishing"]
+  },
+  "quote_ref": {
+    "service_id": "landing-page",
+    "final_price": 8800,
+    "currency": "EGP",
+    "estimated_days": 5,
+    "valid_until": "2026-12-21",
+    "gate_status": "passed-by-test (not an owner approval)"
+  },
+  "calendar_assumption": "Stage slots use calendar weekdays (Mon-Fri). Same-day handoff allowed between sequential stages. Effort estimate from quote is 5 days (40h).",
+  "project_deadline": "2026-12-16",
+  "build_deadline_target": "2026-12-11",
+  "build_deadline_basis": "Matches quote estimated_days = 5 (2026-12-07 to 2026-12-11). Zero slack; see risks.",
+  "next_agent": "requirements",
+  "phases": [
+    {"id": "PH1", "name": "Requirements and UX", "stages": ["requirements", "uiux"], "deadline": "2026-12-08"},
+    {"id": "PH2", "name": "Technical design", "stages": ["architecture", "database"], "deadline": "2026-12-09"},
+    {"id": "PH3", "name": "Build", "stages": ["backend", "frontend"], "deadline": "2026-12-10"},
+    {"id": "PH4", "name": "Quality", "stages": ["review", "qa"], "deadline": "2026-12-11"},
+    {"id": "PH5", "name": "Release prep", "stages": ["devops"], "deadline": "2026-12-11"},
+    {"id": "PH6", "name": "Launch, invoice, monitoring", "stages": ["launch", "finance", "monitoring"], "deadline": "2026-12-16"}
+  ],
+  "tasks": [
+    {
+      "id": "T01", "stage": "requirements", "owner": "requirements", "depends_on": [], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-07", "deadline": "2026-12-07",
+      "acceptance": [
+        "Each brief feature and success criterion is listed as a testable requirement",
+        "Service names are placeholders (Service 1-3) until owner provides real names",
+        "Booking destination set to display-only default for test (no storage, no sending); recorded as assumption",
+        "Phone and date formats stated as assumptions",
+        "No feature added beyond the brief list"
+      ]
+    },
+    {
+      "id": "T02", "stage": "uiux", "owner": "uiux", "depends_on": ["T01"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-07", "deadline": "2026-12-08",
+      "acceptance": [
+        "Single page layout in RTL direction",
+        "Three service blocks with placeholder text",
+        "Form with name, phone, preferred date inputs; RTL verified on inputs, not only text"
+      ]
+    },
+    {
+      "id": "T03", "stage": "architecture", "owner": "architecture", "depends_on": ["T02"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-08", "deadline": "2026-12-08",
+      "note": "Could run alongside uiux, but kept sequential to respect the pipeline order.",
+      "acceptance": [
+        "Static single-page design; form handling client-side only in test mode",
+        "Documents that no storage or email route exists in test; any change is a scope change"
+      ]
+    },
+    {
+      "id": "T04", "stage": "database", "owner": "database", "depends_on": ["T03"], "priority": "P2",
+      "parallelizable": false, "start": "2026-12-08", "deadline": "2026-12-09",
+      "acceptance": [
+        "Records 'no database' for test mode, or stops and requests approval if storage is wanted",
+        "No real personal data stored"
+      ]
+    },
+    {
+      "id": "T05", "stage": "backend", "owner": "backend", "depends_on": ["T04"], "priority": "P2",
+      "parallelizable": false, "start": "2026-12-09", "deadline": "2026-12-09",
+      "acceptance": [
+        "No backend service if test mode is display-only; reason recorded",
+        "No endpoints that accept or store personal data"
+      ]
+    },
+    {
+      "id": "T06", "stage": "frontend", "owner": "frontend", "depends_on": ["T05", "T02"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-09", "deadline": "2026-12-10",
+      "acceptance": [
+        "Page direction is RTL (dir=rtl)",
+        "Exactly 3 services listed",
+        "Form has name, phone, preferred date fields",
+        "Fake data only in any sample values"
+      ]
+    },
+    {
+      "id": "T07", "stage": "review", "owner": "review", "depends_on": ["T06"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-10", "deadline": "2026-12-10",
+      "acceptance": [
+        "Checks output against brief features and success criteria",
+        "Flags any feature not in brief"
+      ]
+    },
+    {
+      "id": "T08", "stage": "qa", "owner": "qa", "depends_on": ["T07"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-10", "deadline": "2026-12-11",
+      "acceptance": [
+        "Each of the 4 success criteria has pass/fail result",
+        "RTL checked on form inputs",
+        "Test data is fake only"
+      ]
+    },
+    {
+      "id": "T09", "stage": "devops", "owner": "devops", "depends_on": ["T08"], "priority": "P1",
+      "parallelizable": false, "start": "2026-12-11", "deadline": "2026-12-11",
+      "acceptance": [
+        "Build artifact ready in workspace",
+        "Internal preview only; no live publishing in test mode",
+        "Release notes list open decisions"
+      ]
+    },
+    {
+      "id": "T10", "stage": "launch", "owner": "sales", "support": ["account-manager"], "depends_on": ["T09"], "priority": "P2",
+      "parallelizable": "partial",
+      "parallel_group": "PH5",
+      "parallel_part": "Draft launch note may be prepared during devops (T09). Sending is not parallel and is not allowed in test mode.",
+      "start": "2026-12-14", "deadline": "2026-12-14",
+      "acceptance": [
+        "Nothing sent or published; test-mode note only",
+        "Any real send needs owner approval typed in session"
+      ]
+    },
+    {
+      "id": "T11", "stage": "finance", "owner": "finance", "depends_on": ["T10"], "priority": "P2",
+      "parallelizable": false, "start": "2026-12-14", "deadline": "2026-12-15",
+      "acceptance": [
+        "Invoice draft only, not issued (test mode)",
+        "Cost and margin stay UNKNOWN until internal_cost_per_day is set",
+        "Price basis is quote final_price 8800 EGP unless owner changes it"
+      ]
+    },
+    {
+      "id": "T12", "stage": "monitoring", "owner": "monitoring", "depends_on": ["T11"], "priority": "P3",
+      "parallelizable": false, "start": "2026-12-15", "deadline": "2026-12-16",
+      "acceptance": [
+        "Checklist for internal test: page loads, 3 services shown, form fields present, RTL correct",
+        "No monitoring of real users in test mode"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1", "topic": "Booking destination (storage, email, or display only)", "blocking": false,
+      "default_used": "Display only, no storage, no sending (test mode)",
+      "owner_action": "Confirm. Any storage or email route is a scope change and needs approval.",
+      "approval_needed_if_changed": true
+    },
+    {
+      "id": "D2", "topic": "Names, descriptions, prices of the 3 services", "blocking": false,
+      "default_used": "Temporary placeholder names; not priced separately",
+      "owner_action": "Provide names when ready",
+      "approval_needed_if_changed": false
+    },
+    {
+      "id": "D3", "topic": "Languages beyond Arabic", "blocking": false,
+      "default_used": "Arabic only, no language switcher",
+      "owner_action": "Confirm Arabic only",
+      "approval_needed_if_changed": true
+    },
+    {
+      "id": "D4", "topic": "RTL add-on (+10%, 800 EGP) in quote", "blocking": false,
+      "default_used": "Quote final_price 8800 kept as test basis",
+      "owner_action": "Confirm whether RTL is included in base 8000 price",
+      "approval_needed_if_changed": true
+    },
+    {
+      "id": "D5", "topic": "landing-page price and duration in company/pricing.json are examples", "blocking": false,
+      "default_used": "Quote values used as-is for test",
+      "owner_action": "Owner to confirm listed_price, min_price, duration_days",
+      "approval_needed_if_changed": true
+    },
+    {
+      "id": "D6", "topic": "Quote says 'mobile responsive' but brief does not list it", "blocking": false,
+      "default_used": "Brief features only; no extra feature added",
+      "owner_action": "Confirm whether mobile responsive is required",
+      "approval_needed_if_changed": true
+    }
+  ],
+  "approval_gates": [
+    "Any change to scope (storage, email, extra language, extra service, extra feature): needs_approval",
+    "Any change to budget or price (RTL add-on, price, invoice amount): needs_approval",
+    "Any send, publish, or spend: needs owner approval typed in session"
+  ],
+  "risks": [
+    {"id": "R1", "risk": "Build window is 5 days with 9 sequential build stages; no slack", "mitigation": "Same-day handoffs; a slip of 1 day moves build to 2026-12-12 and project to 2026-12-17 (still within quote validity)"},
+    {"id": "R2", "risk": "Form collects personal-looking fields (name, phone)", "mitigation": "Fake data only; no storage in test"},
+    {"id": "R3", "risk": "Scope drift from quote wording (mobile responsive, booking handling)", "mitigation": "Decisions D1 and D6; orchestrator escalates before stage starts"},
+    {"id": "R4", "risk": "Price and duration in pricing.json are examples", "mitigation": "D5 owner confirmation; test uses quote values"}
+  ],
+  "catch_up_plan": [
+    "If one stage is late by a day: run the next stage the same day where its inputs are ready, keep build deadline at 2026-12-12 at most",
+    "If build slips beyond 2026-12-12: orchestrator marks delay_days, reports in summary_ar, and asks owner before any scope or price change (needs_approval)"
+  ]
+}

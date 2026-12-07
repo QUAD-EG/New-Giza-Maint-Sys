@@ -1,0 +1,32 @@
+{
+  "project_id": "P-005",
+  "generated_at": "2026-12-07T12:55:00Z",
+  "currency": "EGP",
+  "token_data_source": "No token fields found in any stage.json read (intake, requirements, uiux, architecture, backend, frontend, review, devops, finance). No stage.json for database or qa. No project-level status.json found.",
+  "per_agent": [
+    {"agent": "intake", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:30:00Z"},
+    {"agent": "finance", "stage_status": "needs_approval", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:31:00Z", "note": "quote mode stage, replaced by invoice mode stage"},
+    {"agent": "requirements", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:34:00Z"},
+    {"agent": "uiux", "stage_status": "needs_approval", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:36:00Z"},
+    {"agent": "architecture", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:36:00Z"},
+    {"agent": "backend", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T12:10:00Z"},
+    {"agent": "frontend", "stage_status": "needs_approval", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T11:55:00Z"},
+    {"agent": "review", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T12:20:00Z"},
+    {"agent": "devops", "stage_status": "done", "tokens": "UNKNOWN", "cost_egp": "UNKNOWN", "started_at": "2026-12-07T12:35:00Z"}
+  ],
+  "missing_stage_files": ["database", "qa"],
+  "total_tokens": "UNKNOWN",
+  "total_cost_egp": "UNKNOWN",
+  "quote": {
+    "final_price_egp": 8800,
+    "owner_approved": false
+  },
+  "margin_vs_quote": {
+    "revenue_egp": 8800,
+    "cost_egp": "UNKNOWN",
+    "margin_egp": "UNKNOWN",
+    "reason": "internal_cost_per_day is null in company/pricing.json (per quote.json margin_note); no token-to-EGP rate in files"
+  },
+  "needs_approval": false,
+  "summary_ar": "تقرير التكلفة لـ P-005: مفيش أرقام tokens في أي stage.json، ومفيش معدل تحويل ولا تكلفة يوم داخلية، فكل التكلفة والهامش UNKNOWN. الإيراد المتوقع 8,800 ج.م من عرض سعر لسه مش متعتمد. ملفات database وqa مش موجودة."
+}
