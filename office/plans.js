@@ -120,7 +120,43 @@ function createPlans({ DATA, iso, runOnce }) {
     } catch { return []; }
   }
 
-  return { create, list, read, decide, addFeedback, listFeedback, STATUSES };
+  // Task board: one task per approved plan feature. Status changes come from the owner or, later, from agent runs.
+  const tasksFile = () => path.join(DATA, 'tasks.json');
+  const TASK_STATUSES = ['queued', 'running', 'done', 'failed'];
+  function readTasks() { try { return JSON.parse(fs.readFileSync(tasksFile(), 'utf-8')); } catch { return []; } }
+  function writeTasks(ts) { fs.mkdirSync(DATA, { recursive: true }); const tmp = tasksFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(ts, null, 2), 'utf-8'); fs.renameSync(tmp, tasksFile()); }
+  function createTasks(planId) {
+    const p = read(planId);
+    if (!p) return [null, 404, 'plan not found'];
+    if (p.status !== 'approved') return [null, 409, 'only an approved plan can create tasks'];
+    const all = readTasks();
+    if (all.some((t) => t.plan_id === planId)) return [all.filter((t) => t.plan_id === planId), 200, null];
+    const feats = Array.isArray(p.plan && p.plan.features) ? p.plan.features : [];
+    if (!feats.length) return [null, 400, 'the plan has no features to turn into tasks'];
+    const at = iso();
+    const made = feats.slice(0, 50).map((f, i) => ({
+      id: planId + '-' + (i + 1), plan_id: planId, title: String(f.name_ar || f.name || 'ميزة ' + (i + 1)).slice(0, 200),
+      why: String(f.why || '').slice(0, 500), owner: 'orchestrator', status: 'queued', created_at: at, updated_at: at, log: [],
+    }));
+    writeTasks(all.concat(made));
+    return [made, 201, null];
+  }
+  function listTasks(planId) {
+    const all = readTasks();
+    return planId ? all.filter((t) => t.plan_id === planId) : all;
+  }
+  function setTask(id, status, note) {
+    if (!TASK_STATUSES.includes(status)) return [null, 400, 'status must be queued, running, done or failed'];
+    const all = readTasks();
+    const t = all.find((x) => x.id === id);
+    if (!t) return [null, 404, 'task not found'];
+    t.status = status; t.updated_at = iso();
+    t.log = (t.log || []).concat([{ at: t.updated_at, status, note: String(note || '').slice(0, 500) }]).slice(-50);
+    writeTasks(all);
+    return [t, 200, null];
+  }
+
+  return { create, list, read, decide, addFeedback, listFeedback, createTasks, listTasks, setTask, STATUSES };
 }
 
 module.exports = { createPlans };

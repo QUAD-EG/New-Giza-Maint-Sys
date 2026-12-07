@@ -14,6 +14,7 @@
   <nav role="tablist" aria-label="أقسام المكتب">
     <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
     <button role="tab" aria-selected="false" data-tab="projects">المشاريع</button>
+    <button role="tab" aria-selected="false" data-tab="plans">الخطط والمدير</button>
     <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
     <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
     <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
@@ -82,6 +83,7 @@
       </aside>
     </div>
   </section>
+  <section id="tab-plans" role="tabpanel" aria-label="الخطط والمدير" hidden></section>
   <section id="tab-org" role="tabpanel" aria-label="الهيكل التنظيمي" hidden></section>
   <section id="tab-chat" role="tabpanel" aria-label="شات الفريق" hidden>
     <h2>شات الفريق</h2><div id="teamChat" class="chat"></div>
@@ -106,6 +108,7 @@
 <script src="heartbeat.js"></script>
 <script src="pricing.js"></script>
 <script src="projects.js"></script>
+<script src="plans.js"></script>
 <script src="chat.js"></script>
 <script src="org.js"></script>
 <script src="meeting.js"></script>

@@ -373,6 +373,7 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000 } = {}) {
   });
 }
 const plans = require('./plans.js').createPlans({ DATA, iso, runOnce });
+const testRuns = require('./testrun.js').createTestRuns({ ROOT });
 
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
@@ -454,7 +455,7 @@ function handle(req, res) {
   if (!okHosts.includes(String(req.headers.host || '').toLowerCase())) return send(res, 403, { errors: ['bad host'] });
   const origin = req.headers.origin;
   if (origin && !okHosts.map((h) => `http://${h}`).includes(String(origin).toLowerCase())) return send(res, 403, { errors: ['bad origin'] });
-  if ((req.method === 'POST' || req.method === 'PUT') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
+  if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
   const qi = req.url.indexOf('?');
   const urlPath = qi < 0 ? req.url : req.url.slice(0, qi);
   const query = qi < 0 ? '' : req.url.slice(qi + 1);
@@ -489,6 +490,8 @@ function handle(req, res) {
     if (urlPath === '/api/plans') return send(res, 200, plans.list());
     if (urlPath.startsWith('/api/plans/')) { const p = plans.read(urlPath.slice('/api/plans/'.length)); return p ? send(res, 200, p) : send(res, 404, { errors: ['plan not found'] }); }
     if (urlPath === '/api/feedback') return send(res, 200, plans.listFeedback());
+    if (urlPath === '/api/test-runs') return send(res, 200, testRuns.list());
+    if (urlPath === '/api/tasks') { const pid = new URLSearchParams(query).get('plan'); return send(res, 200, plans.listTasks(pid && /^[0-9a-z]+$/.test(pid) ? pid : null)); }
     if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
@@ -529,6 +532,21 @@ function handle(req, res) {
       send(res, code, p);
     });
   }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/tasks$/.test(urlPath)) {
+    const [made, code, err] = plans.createTasks(urlPath.split('/')[3]);
+    if (err) return send(res, code, { errors: [err] });
+    return send(res, code, made);
+  }
+  if (method === 'POST' && (urlPath === '/api/test-runs/start' || urlPath === '/api/test-runs/stop')) {
+    return readBody(req, res, async (data) => {
+      const id = isObj(data) && typeof data.project === 'string' ? data.project : '';
+      try {
+        const [r, code, err] = urlPath.endsWith('/start') ? await testRuns.start(id) : testRuns.stop(id);
+        if (err) return send(res, code, { errors: [err] });
+        send(res, code, r);
+      } catch (e) { send(res, 500, { errors: [`start failed: ${e.message}`] }); }
+    });
+  }
   if (method === 'POST' && urlPath === '/api/feedback') {
     return readBody(req, res, (data) => {
       const t = isObj(data) && typeof data.text === 'string' ? data.text.trim() : '';
@@ -546,6 +564,16 @@ function handle(req, res) {
         if (errs) send(res, 400, { errors: errs }); else send(res, 200, result);
         if (!errs && ch !== null && result.from === 'owner') queueReply(ch);
       } catch (e) { send(res, 500, { errors: [`write failed: ${e.message}`] }); }
+    });
+  }
+
+  if (method === 'PATCH') {
+    const m = /^\/api\/tasks\/([0-9a-z-]+)$/.exec(urlPath);
+    if (!m) return send(res, 404, { errors: ['not found'] });
+    return readBody(req, res, (data) => {
+      const [t, code, err] = plans.setTask(m[1], isObj(data) ? data.status : undefined, isObj(data) ? data.note : undefined);
+      if (err) return send(res, code, { errors: [err] });
+      send(res, 200, t);
     });
   }
 
