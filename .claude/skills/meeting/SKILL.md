@@ -3,63 +3,50 @@ name: meeting
 description: اجتماع فريق قصير: `/meeting "<الموضوع>" [agent1 agent2 ...]`. الموظفين بيردوا برأيهم في جولة واحدة بالتوازي، والـ orchestrator بيطلع القرارات والمهام، والمحضر بيتسجل في office/data/meetings/ عشان المكتب 3D يعرضه.
 ---
 
-# /meeting — اجتماع فريق
+# /meeting — short team meeting
 
-الاستخدام: `/meeting "<الموضوع>" [agent1 agent2 ...]`. الـ orchestrator دايماً حاضر كميسّر، حتى لو مش مكتوب.
+Usage: `/meeting "<topic>" [agent ids]`. `orchestrator` always attends as facilitator. Owner text: Egyptian Arabic.
 
-## 1) الحضور
-- لو المالك كتب ids: تأكد إن كل id موجود كملف في `.claude/agents/<id>.md` (Glob). أي id مش موجود = قول للمالك واسأله يصحّحه، ما تخمنش.
-- لو مكتبش ids: اختار 3 إلى 5 موظفين مرتبطين بالموضوع من الـ frontmatter (`description`).
-- أضف `orchestrator` لو مش موجود في القايمة.
-- لو الموضوع فيه اسم مشروع (مثلاً P-007): مرّر **المسار بس** في المهمة، ما تقراش الـ artifacts.
+## 1) Attendees
+- Given ids: each must exist as `.claude/agents/<id>.md` (Glob); unknown id: tell owner, ask to fix, never guess.
+- No ids: pick 3-5 relevant employees from agent frontmatter `description`. Add `orchestrator` if absent.
+- Topic mentions a project (P-007): pass the path `projects/P-007/` only; never read artifacts.
+- Topic about money/publishing/forex/gambling/riba: allowed as discussion, but outcomes are proposals only.
 
-## 2) الوقت
-- خد الوقت الحقيقي: Windows = `Get-Date -Format o`، غير كده = `date -u +%FT%TZ`.
-- خد كمان الطابع المضغوط للملف: `date -u +%Y%m%dT%H%M%SZ` (مثال `20261206T120000Z`).
+## 2) Time
+`date -u +%FT%TZ` (or `Get-Date -Format o`) for `at`; `date -u +%Y%m%dT%H%M%SZ` for the file stamp `<ts>`.
 
-## 3) الجولة الأولى (بالتوازي)
-استدعِ أداة **Agent** لكل حضور (غير `orchestrator`) في **رسالة واحدة**، بـ `subagent_type` = id، والمهمة:
+## 3) Round 1 (parallel, one message, non-orchestrator attendees)
+Task per agent (subagent_type = id; if not found: general-purpose, same model, "read `.claude/agents/<id>.md`"):
 ```
-اجتماع: <topic>. الوقت: <ISO>. ده وضع اجتماع: ما تكتبش ملفات ولا stage.json. رد بـ 2-4 جمل بالمصري: رأيك من ناحية دورك + خطوة عملية واحدة.
+اجتماع: <topic>. الوقت: <ISO>. وضع اجتماع: ما تكتبش ملفات ولا stage.json.
+رد بالمصري في 2-4 جمل قصيرة بدون markdown ولا رموز: رأيك من ناحية دورك + خطوة عملية واحدة.
 ```
-- ما تكتبش ملفات ولا stage.json في الاجتماع.
-- اجمع ردود الموظفين كنص قصير، ومعاها الـ id بتاع كل واحد.
 
-## 4) الجولة التانية (الـ orchestrator)
-استدعِ `orchestrator` مرة واحدة بالآراء المجمّعة كنص (سطر لكل موظف) وقول له:
+## 4) Round 2 (orchestrator, once)
 ```
-اجتماع: <topic>. الوقت: <ISO>. ده وضع اجتماع: رد بـ JSON بس.
+اجتماع: <topic>. الوقت: <ISO>. وضع اجتماع: رد بـ JSON بس.
 الآراء:
-<agent-id>: <الرأي>
-...
-المطلوب: decisions (قرارات قصيرة بالمصري)، actions ([{"agent","task"}] مع موعد نسبي زي "خلال يومين").
-أي قرار فيه فلوس أو نشر أو إرسال أو حسابات = اكتبه كاقتراح للمالك، مش قرار.
+<agent-id>: <opinion>
+المطلوب: {"summary":"جملتين بالمصري","decisions":["..."],"actions":[{"agent":"<id>","task":"... خلال يومين"}]}
+أي قرار فيه فلوس أو نشر أو إرسال أو حسابات = اقتراح للمالك مش قرار.
 ```
+If the JSON is invalid: `decisions:[]`, `actions:[]`, and tell the owner.
 
-## 5) حفظ المحضر
-- اعمل المجلد لو مش موجود: `office/data/meetings/`.
-- اكتب ملف `office/data/meetings/<ts>.json` بالشكل ده بالظبط:
+## 5) Save minutes (what the office reads)
+Create `office/data/meetings/` if missing; write `office/data/meetings/<ts>.json`:
 ```json
-{"id": "<ts>", "title": "<topic>", "attendees": ["id1","id2"], "at": "<ISO>",
- "transcript": "<agent-id>: <text>\n<agent-id>: <text>", "decisions": ["..."],
- "actions": [{"agent": "...", "task": "..."}]}
+{"id":"<ts>","title":"<topic>","attendees":["id1","orchestrator"],"at":"<ISO>",
+ "transcript":"id1: ...\nid2: ...\norchestrator: ...","decisions":["..."],"actions":[{"agent":"id","task":"..."}]}
 ```
-- `transcript` = سطور "<agent-id>: <text>" متوصلة بـ `\n`، وتشمل كلام الـ orchestrator كمان.
-- اعتمد على الـ JSON الراجع من الـ orchestrator؛ لو باظ، اكتب الـ transcript بس مع `decisions: []` و`actions: []` وقول للمالك.
+- `attendees` and every `actions[].agent` = valid agent ids only (the office rejects/ignores others).
+- Voice replay: the office reads `transcript` aloud line by line with Egyptian voices, so each line is exactly `<agent-id>: <one spoken sentence group>` (id = `[A-Za-z][\w-]*`), one speaker per line, Arabic text, no markdown, bullets, URLs, emojis or tables, max ~250 chars per line; split long replies into several lines. Order: agents, then orchestrator last (end with the summary).
+- Also append to `office/data/chat/team.jsonl`: `{"from":"orchestrator","text":"اجتماع: <topic>. القرارات: <n>. المحضر: <ts>","at":"<ISO>"}`.
 
-## 6) التسليم للمالك (5 سطور بالمصري)
-1. موضوع الاجتماع والحضور.
-2. أهم قرارين.
-3. المهام (مين وإيه).
-4. القرارات اللي محتاجة موافقتك (فلوس / نشر / إرسال / حسابات)، أو "مفيش".
-5. مكان المحضر: `office/data/meetings/<ts>.json`.
+## 6) Owner hand-off (5 lines, Egyptian Arabic)
+1. Topic + attendees. 2. Top two decisions. 3. Actions (who/what). 4. Items needing owner approval (money/publish/send/accounts) or "مفيش". 5. Minutes: `office/data/meetings/<ts>.json` (replay by voice in the office meeting room).
 
-## قواعد التوكنز
-- كل موظف على موديله في frontmatter بتاعه (haiku أو sonnet). ما تغيّرش موديل ولا ترفعه.
-- ما تلزقش ملفات في المهام؛ مرّر مسارات بس.
-- الجولة الواحدة بالتوازي، والـ orchestrator مرة واحدة بس.
-
-## ممنوعات
-- ما تبعتش رسايل ولا تنشر ولا تصرف فلوس.
-- القرارات المالية والنشر والإرسال والحسابات **اقتراحات** للمالك بس.
-- ما تعدّلش `.claude/agents/` ولا `projects/`.
+## Rules
+- One parallel round, orchestrator once. Never change models. Pass paths, not contents.
+- No messages sent, nothing published or spent; actions are proposals until the owner types approval in this session.
+- Never edit `.claude/agents/` or `projects/`. If the owner wants actions executed, they run `/company`.
