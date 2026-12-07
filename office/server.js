@@ -340,6 +340,40 @@ function queueReply(ch) {
   } catch (e) { finish(`reply failed: ${e.message}`); }
 }
 
+// One-shot claude run for manager plans (research tools allowed, Haiku, no chat history).
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000 } = {}) {
+  return new Promise((resolve) => {
+    const bin = findClaude();
+    if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
+    const args = ['-p', '--model', 'haiku', '--allowedTools', tools,
+      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task',
+      '--permission-mode', 'dontAsk', '--strict-mcp-config',
+      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', '12', '--output-format', 'text'];
+    const cmd = /\.cmd$/i.test(bin);
+    let child;
+    try {
+      child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
+        cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
+        { cwd: ROOT, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) { return resolve({ ok: false, err: e.message }); }
+    let out = '', errOut = '', done = false;
+    const end = (r) => { if (!done) { done = true; resolve(r); } };
+    const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
+    const timer = setTimeout(() => { killTree(); end({ ok: false, err: 'timeout' }); }, timeoutMs);
+    child.stdout.on('data', (c) => { if (out.length < 200000) out += c; });
+    child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
+    child.stdin.on('error', () => {});
+    child.on('error', (e) => { clearTimeout(timer); end({ ok: false, err: 'spawn failed: ' + e.message }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0 && out.trim()) return end({ ok: true, text: out.trim() });
+      end({ ok: false, err: `claude exited with code ${code}${errOut ? ': ' + errOut.trim() : ''}` });
+    });
+    child.stdin.end(prompt);
+  });
+}
+const plans = require('./plans.js').createPlans({ DATA, iso, runOnce });
+
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
   if (!isObj(d)) return [null, ['body must be a JSON object']];
@@ -452,6 +486,9 @@ function handle(req, res) {
       }
       return send(res, 200, chatRead(ch));
     }
+    if (urlPath === '/api/plans') return send(res, 200, plans.list());
+    if (urlPath.startsWith('/api/plans/')) { const p = plans.read(urlPath.slice('/api/plans/'.length)); return p ? send(res, 200, p) : send(res, 404, { errors: ['plan not found'] }); }
+    if (urlPath === '/api/feedback') return send(res, 200, plans.listFeedback());
     if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
@@ -475,6 +512,29 @@ function handle(req, res) {
     // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
     lastPing = Date.now(); pinged = true;
     return send(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && urlPath === '/api/plans') {
+    return readBody(req, res, (data) => {
+      const r = isObj(data) && typeof data.request === 'string' ? data.request.trim() : '';
+      if (r.length < 3 || r.length > 2000) return send(res, 400, { errors: ['request must be 3 to 2000 characters'] });
+      send(res, 202, plans.create(r));
+    });
+  }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/decision$/.test(urlPath)) {
+    const id = urlPath.split('/')[3];
+    return readBody(req, res, (data) => {
+      const [p, code, err] = plans.decide(id, isObj(data) ? data.action : undefined, isObj(data) ? data.notes : undefined);
+      if (err) return send(res, code, { errors: [err] });
+      send(res, code, p);
+    });
+  }
+  if (method === 'POST' && urlPath === '/api/feedback') {
+    return readBody(req, res, (data) => {
+      const t = isObj(data) && typeof data.text === 'string' ? data.text.trim() : '';
+      if (t.length < 2 || t.length > 2000) return send(res, 400, { errors: ['text must be 2 to 2000 characters'] });
+      send(res, 200, plans.addFeedback(t));
+    });
   }
 
   if (method === 'POST') {
