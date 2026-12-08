@@ -21,7 +21,7 @@ function fakeAgent(script, calls) {
     const name = /المخرج المطلوب: \S*[\\/]([\w-]+)[\\/] \+ stage\.json/.exec(prompt)[1];
     const mode = (/الوضع: (\w+)/.exec(prompt) || [])[1] || null;
     const key = mode && name === 'finance' ? 'finance:' + mode : name;
-    calls.push({ key, cwd: o.cwd, write: o.write, note: /ملاحظة: (.*)/.exec(prompt)?.[1] || null });
+    calls.push({ key, cwd: o.cwd, shell: o.shell, note: /ملاحظة: (.*)/.exec(prompt)?.[1] || null });
     const n = calls.filter((c) => c.key === key).length;
     const out = (typeof script[key] === 'function' ? script[key](n, o.cwd) : script[key]) || { status: 'done' };
     if (out.throw) return { ok: false, err: out.throw };
@@ -61,6 +61,7 @@ test('full run stops at every owner gate and finishes after the owner answers ea
   assert.deepStrictEqual(t.calls.map((c) => c.key), ['intake', 'finance:quote']); // nothing downstream before approval
   assert.ok(t.calls.every((c) => c.cwd.endsWith('P-001')));
   assert.strictEqual(t.pl.waitingItems()[0].gate, true);
+  assert.ok(t.calls.every((c) => !c.shell)); // intake/finance get no shell
   const seen = [];
   for (let k = 0; k < 8 && t.st().state === 'waiting_approval'; k++) {
     seen.push(t.st().pending_approval.stage);
@@ -69,6 +70,7 @@ test('full run stops at every owner gate and finishes after the owner answers ea
   }
   assert.deepStrictEqual(seen, ['finance:quote', 'uiux', 'sales', 'finance:invoice']);
   assert.strictEqual(t.st().state, 'done');
+  assert.deepStrictEqual([...new Set(t.calls.filter((c) => c.shell).map((c) => c.key))].sort(), ['backend', 'database', 'devops', 'frontend', 'qa']);
   assert.ok(t.st().stages.every((r) => r.status === 'done'));
   assert.strictEqual(t.st().approvals.length, 4);
   assert.ok(t.st().approvals.every((a) => a.by === 'owner'));

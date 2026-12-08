@@ -328,13 +328,14 @@ function queueReply(ch) {
 }
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
-// Build runs may write files, but only inside the project folder passed as cwd (no shell).
-function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false } = {}) {
+// Build runs may write files inside the project folder passed as cwd; only code/test employees get Bash (never PowerShell).
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false } = {}) {
   return new Promise((resolve) => {
     const bin = findClaude();
     if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
-    const allowed = write ? 'Read,Write,Edit,Glob,Grep' : tools;
-    const denied = write ? 'Bash,PowerShell,NotebookEdit,Agent,Task' : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
+    const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh'].map((c) => `Bash(${c}:*)`).join(',');
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') : tools;
+    const denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
       '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', json ? 'json' : 'text'];
