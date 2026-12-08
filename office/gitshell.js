@@ -6,13 +6,18 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const API = 'https://api.github.com/repos/git-for-windows/git/releases/latest';
 
+const HOST_OK = /^(github\.com|api\.github\.com|([a-z0-9-]+\.)*githubusercontent\.com)$/;
+const urlOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && HOST_OK.test(x.hostname); } catch { return false; } };
+
 function defaultDeps() {
   const get = (url, opts, hops = 0) => new Promise((resolve, reject) => {
     if (hops > 5) return reject(new Error('too many redirects'));
+    if (!urlOk(url)) return reject(new Error('blocked url (https + GitHub hosts only)'));
     https.get(url, { headers: { 'User-Agent': 'quad-office', Accept: 'application/vnd.github+json' }, ...opts }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) { res.resume(); return resolve(get(new URL(res.headers.location, url).href, opts, hops + 1)); }
       if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
@@ -29,6 +34,7 @@ function defaultDeps() {
       await new Promise((ok, bad) => { res.pipe(ws); ws.on('finish', ok); ws.on('error', bad); res.on('error', bad); });
       fs.renameSync(tmp, dest);
     },
+    sha256: (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'),
     run: (bin, args, timeout = 600000) => new Promise((resolve) => execFile(bin, args, { timeout, windowsHide: true }, (err) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, err: err ? err.message : '' }))),
     rm: (p) => { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* ignore */ } },
   };
@@ -66,7 +72,11 @@ module.exports = function makeGitShell({ dataDir, log, deps }) {
       const a = (rel.assets || []).find((x) => new RegExp('^PortableGit-.*-' + arch + '\\.7z\\.exe$', 'i').test(x.name));
       if (!a || !/^https:\/\/github\.com\//.test(a.browser_download_url || '')) throw new Error('PortableGit asset not found');
       say('downloading ' + a.name);
+      // Release assets carry a published digest ("sha256:<hex>"); fail closed without one or on mismatch.
+      const want = /^sha256:([0-9a-f]{64})$/i.exec(a.digest || '');
+      if (!want) throw new Error('PortableGit checksum not published; refusing to install');
       await d.download(a.browser_download_url, exe);
+      if (String(await d.sha256(exe)).toLowerCase() !== want[1].toLowerCase()) throw new Error('PortableGit checksum mismatch');
       st.phase = 'extracting';
       d.rm(root);
       const r = await d.run(exe, ['-y', '-o' + root]); // 7-zip SFX: silent, per-user, no UAC
@@ -86,3 +96,4 @@ module.exports = function makeGitShell({ dataDir, log, deps }) {
   function bashPath() { const f = refresh(); return f ? f.path : null; }
   return { ensure, status, bashPath, retry: () => { if (st.phase === 'error') st.phase = 'idle'; return ensure(); } };
 };
+module.exports.urlOk = urlOk;

@@ -38,20 +38,24 @@ function post(host, path, form) {
 
 function createDeviceLogin({ save, postFn = post, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const st = { state: 'idle' };
-  let gen = 0;
+  let gen = 0, starting = false;
   async function start() {
-    if (st.state === 'waiting') return st;
+    if (st.state === 'waiting' || starting) return st; // `starting` is set synchronously, so concurrent calls cannot both pass
+    starting = true;
     const my = ++gen;
     try {
       const d = await postFn('github.com', '/login/device/code', { client_id: CLIENT_ID, scope: 'repo' });
-      if (!d.device_code) throw new Error(d.error_description || d.error || 'no device code');
+      if (!d || !d.device_code) throw new Error((d && (d.error_description || d.error)) || 'no device code');
       Object.keys(st).forEach((k) => delete st[k]);
       Object.assign(st, { state: 'waiting', userCode: d.user_code, url: d.verification_uri || 'https://github.com/login/device', expiresAt: Date.now() + (d.expires_in || 900) * 1000 });
       (async () => {
         let wait = (d.interval || 5) * 1000;
         while (my === gen && Date.now() < st.expiresAt) {
           await sleep(wait);
+          if (my !== gen) return; // superseded by a newer start()
           let r; try { r = await postFn('github.com', '/login/oauth/access_token', { client_id: CLIENT_ID, device_code: d.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }); } catch { continue; }
+          if (my !== gen) return;
+          if (!r || typeof r !== 'object') continue;
           if (r.access_token) { try { save(r.access_token); st.state = 'done'; } catch (e) { st.state = 'error'; st.msg = 'تعذّر حفظ التوكن: ' + e.code; } return; }
           if (r.error === 'slow_down') wait += 5000;
           else if (r.error && r.error !== 'authorization_pending') { st.state = 'error'; st.msg = r.error_description || r.error; return; }
@@ -59,6 +63,7 @@ function createDeviceLogin({ save, postFn = post, sleep = (ms) => new Promise((r
         if (my === gen && st.state === 'waiting') { st.state = 'error'; st.msg = 'انتهت المهلة'; }
       })().catch((e) => { st.state = 'error'; st.msg = e.message; });
     } catch (e) { Object.assign(st, { state: 'error', msg: 'تعذّر بدء تسجيل الدخول: ' + e.message }); }
+    finally { starting = false; }
     return st;
   }
   return { start, status: () => st };

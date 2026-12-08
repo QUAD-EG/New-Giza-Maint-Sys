@@ -5,6 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
+// Workspace code is untrusted: give it only harmless OS variables, never the office's secrets/tokens.
+const SAFE_ENV = ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'TZ', 'NODE_ENV'];
+function safeEnv(src = process.env) { const o = {}; for (const k of SAFE_ENV) if (src[k] !== undefined) o[k] = src[k]; return o; }
+// pkg.main must be a plain relative path that stays inside the workspace.
+function mainOk(ws, main) {
+  if (typeof main !== 'string' || !main || main.includes('\0') || path.isAbsolute(main) || path.win32.isAbsolute(main)) return false;
+  if (main.split(/[\\/]+/).includes('..')) return false;
+  const full = path.resolve(ws, main); const base = path.resolve(ws);
+  if (full !== base && !full.startsWith(base + path.sep)) return false;
+  try { const rp = fs.realpathSync(full), rb = fs.realpathSync(base); if (!rp.startsWith(rb + path.sep)) return false; } catch { return false; }
+  return true;
+}
+
 function createTestRuns({ ROOT }) {
   const runs = new Map(); // project id -> { port, url, pid, started_at, child }
   const projDir = path.join(ROOT, 'projects');
@@ -17,7 +30,7 @@ function createTestRuns({ ROOT }) {
       let pkg = null;
       try { pkg = JSON.parse(fs.readFileSync(path.join(ws, 'package.json'), 'utf-8')); } catch { /* none */ }
       const main = pkg && pkg.main ? pkg.main : 'server.js';
-      const ok = Boolean(pkg && pkg.scripts && pkg.scripts.start && fs.existsSync(path.join(ws, main)) && !path.isAbsolute(main) && !main.includes('..'));
+      const ok = Boolean(pkg && pkg.scripts && pkg.scripts.start && mainOk(ws, main));
       return { id, runnable: ok, running: runs.has(id), url: runs.has(id) ? runs.get(id).url : null };
     });
   }
@@ -41,7 +54,7 @@ function createTestRuns({ ROOT }) {
     const main = pkg.main || 'server.js';
     const port = await freePort();
     const child = require('child_process').spawn(process.execPath, [main], {
-      cwd: ws, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' }, windowsHide: true, stdio: 'ignore',
+      cwd: ws, env: { ...safeEnv(), PORT: String(port), HOST: '127.0.0.1' }, windowsHide: true, stdio: 'ignore',
     });
     const run = { port, url: `http://127.0.0.1:${port}/`, pid: child.pid, started_at: new Date().toISOString(), child };
     runs.set(id, run);
@@ -62,4 +75,4 @@ function createTestRuns({ ROOT }) {
   return { candidates, start, stop, list: () => candidates() };
 }
 
-module.exports = { createTestRuns };
+module.exports = { createTestRuns, safeEnv, mainOk };

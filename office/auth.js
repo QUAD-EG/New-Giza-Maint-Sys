@@ -13,8 +13,9 @@ module.exports = function makeAuth({ findClaude, childEnv, dataDir, log }) {
   let cache = { at: 0, v: null };
   const urlFile = path.join(dataDir, 'login-url.txt');
 
+  const quoteArg = (a) => '"' + String(a).replace(/"/g, '') + '"'; // cmd.exe: quoted so & | < > ^ stay literal
   const wrap = (bin, args) => (/\.cmd$/i.test(bin)
-    ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '""' + bin + '" ' + args.join(' ') + '"'], true]
+    ? [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '""' + bin + '" ' + args.map(quoteArg).join(' ') + '"'], true]
     : [bin, args, false]);
 
   function status(force) {
@@ -49,7 +50,7 @@ module.exports = function makeAuth({ findClaude, childEnv, dataDir, log }) {
     let browser = shimJs;
     if (process.platform === 'win32') {
       browser = path.join(dataDir, 'browser-shim.cmd');
-      fs.writeFileSync(browser, `@"${process.execPath}" "${shimJs}" %1\r\n`);
+      fs.writeFileSync(browser, `@"${process.execPath}" "${shimJs}" "%~1"\r\n`);
     } else {
       browser = path.join(dataDir, 'browser-shim.sh');
       fs.writeFileSync(browser, `#!/bin/sh\nexec "${process.execPath}" "${shimJs}" "$1"\n`, { mode: 0o755 });

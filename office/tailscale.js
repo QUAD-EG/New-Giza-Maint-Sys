@@ -18,7 +18,7 @@ function defaultDeps(dataDir) {
     run: (bin, args, timeout = 20000) => new Promise((resolve) => {
       execFile(bin, args, { timeout, windowsHide: true }, (err, out, errOut) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out || ''), err: String(errOut || '') }));
     }),
-    spawn: (bin, args) => spawn(bin, args, { windowsHide: true, windowsVerbatimArguments: /cmd(\.exe)?$/i.test(bin), stdio: ['ignore', 'pipe', 'pipe'] }),
+    spawn: (bin, args, extraEnv) => spawn(bin, args, { env: extraEnv ? { ...process.env, ...extraEnv } : process.env, windowsHide: true, windowsVerbatimArguments: /cmd(\.exe)?$/i.test(bin), stdio: ['ignore', 'pipe', 'pipe'] }),
     download: (url, dest, hops = 0) => new Promise((resolve, reject) => {
       if (hops > 5) return reject(new Error('too many redirects'));
       https.get(url, { headers: { 'User-Agent': 'quad-office' } }, (res) => {
@@ -93,7 +93,8 @@ module.exports = function makeTailscale({ dataDir, port: initPort, log, deps }) 
         await d.download(INSTALLER_URL, dest);
         st.progress = 50;
         // `start` goes through ShellExecute, so Windows shows its own admin (UAC) prompt; plain spawn would fail with EACCES.
-        const p = d.spawn(d.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /wait "' + dest + '" /quiet"']);
+        // The path travels in an env var (never spliced into the command string), so cmd metacharacters in it stay inert.
+        const p = d.spawn(d.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /wait "%QUAD_TS_SETUP%" /quiet"'], { QUAD_TS_SETUP: dest });
         const code = await new Promise((res) => { p.on('error', () => res(-1)); p.on('exit', (c) => res(c)); });
         for (let i = 0; i < 120 && !find(); i++) await new Promise((r) => setTimeout(r, d.pollMs === undefined ? 1500 : d.pollMs));
         if (!find()) throw new Error(code === 0 ? 'التثبيت خلص بس الأداة مش ظاهرة' : 'التثبيت اتلغى أو فشل (' + code + ')');
