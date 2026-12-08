@@ -219,3 +219,46 @@ test('stale repairing flag (office closed mid-repair) is cleared on restart', as
   t.pl.start('P-001'); await t.idle();
   assert.ok(!t.st().repairing);
 });
+
+test('parallel pair: one side failing stops the project; the other side keeps its result; nothing downstream runs', async () => {
+  const t = setup({ architecture: { throw: 'boom' } });
+  t.pl.start('P-001'); await t.idle();
+  for (let k = 0; k < 4 && t.st().state === 'waiting_approval' && t.st().pending_approval.stage !== 'uiux'; k++) { t.pl.approve('P-001', 'approve', '', 't'); await t.idle(); }
+  assert.strictEqual(t.st().state, 'failed');
+  const row = (n) => t.st().stages.find((r) => r.name === n);
+  assert.strictEqual(row('architecture').status, 'failed');
+  assert.strictEqual(row('uiux').status, 'done'); // ran in parallel and finished
+  assert.strictEqual(t.calls.filter((c) => c.key === 'architecture').length, 3); // try + 2 repaired retries
+  assert.strictEqual(t.calls.filter((c) => c.key === 'repair').length, 2);
+  assert.strictEqual(t.calls.filter((c) => c.key === 'uiux').length, 1);
+  assert.ok(!t.calls.some((c) => ['database', 'backend', 'frontend', 'review', 'qa'].includes(c.key)));
+  assert.ok(t.team.some((m) => m.includes('architecture فشل')));
+  assert.strictEqual(t.st().pending_approval, null);
+});
+
+test('qa sends work back to the developer (max 2 loops) then opens a qa gate', async () => {
+  const t = setup({ qa: { status: 'done', next_agent: 'frontend' } });
+  t.pl.start('P-001'); await t.idle();
+  for (let k = 0; k < 8 && t.st().state === 'waiting_approval' && t.st().pending_approval.stage !== 'qa'; k++) { t.pl.approve('P-001', 'approve', '', 't'); await t.idle(); }
+  assert.strictEqual(t.st().state, 'waiting_approval');
+  assert.strictEqual(t.st().pending_approval.stage, 'qa');
+  assert.ok(t.st().pending_approval.reason.includes('لفة'));
+  const keys = t.calls.map((c) => c.key);
+  assert.strictEqual(keys.filter((k) => k === 'qa').length, 3); // first + 2 loops
+  assert.strictEqual(keys.filter((k) => k === 'frontend').length, 3); // original + 2 fixes
+  assert.ok(!keys.includes('devops')); // nothing past qa while its gate is open
+  assert.strictEqual(t.st().stages.find((r) => r.name === 'qa').loops, 2);
+  // the owner accepts the risk and the run continues to the end
+  for (let k = 0; k < 6 && t.st().state === 'waiting_approval'; k++) { t.pl.approve('P-001', 'approve', '', 't'); await t.idle(); }
+  assert.strictEqual(t.st().state, 'done');
+});
+
+test('qa that passes on the second round does not gate', async () => {
+  const t = setup({ qa: (n) => (n === 1 ? { status: 'done', next_agent: 'backend' } : { status: 'done' }) });
+  t.pl.start('P-001'); await t.idle();
+  for (let k = 0; k < 8 && t.st().state === 'waiting_approval'; k++) { t.pl.approve('P-001', 'approve', '', 't'); await t.idle(); }
+  assert.strictEqual(t.st().state, 'done');
+  const keys = t.calls.map((c) => c.key);
+  assert.strictEqual(keys.filter((k) => k === 'qa').length, 2);
+  assert.strictEqual(keys.filter((k) => k === 'backend').length, 2);
+});
