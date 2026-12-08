@@ -76,6 +76,9 @@
       });
     }, function (e) { m.textContent = e.message; });
   };
+  $('#pjTokSave').onclick = function () {
+    post('/api/update/token', { token: $('#pjTok').value }).then(function () { $('#pjTok').value = ''; $('#pjUpdMsg').textContent = 'اتحفظ ✓ دوس تحديث'; }, function (e) { $('#pjUpdMsg').textContent = e.message; });
+  };
   $('#pjYes').onclick = send; $('#pjNo').onclick = cancel;
   $('#pjNewForm').onsubmit = function (e) {
     e.preventDefault(); var v = $('#pjReq').value.trim();

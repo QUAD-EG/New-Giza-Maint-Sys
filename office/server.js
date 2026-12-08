@@ -488,7 +488,9 @@ async function routine(kind, month) {
   })();
   return { ok: true };
 }
-const updater = require('./updater.js').createUpdater({ ROOT, iso });
+const TOKEN_FILE = path.join(ROOT, 'office', 'data', 'github-token');
+const readToken = () => { try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return process.env.QUAD_GITHUB_TOKEN || ''; } };
+const updater = require('./updater.js').createUpdater({ ROOT, iso, token: readToken });
 const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
 manager.wire({ pipeline, skills });
 const { parseDecision } = require('./pipeline.js');
@@ -754,6 +756,14 @@ function handle(req, res) {
   }
 
   if (method === 'POST' && urlPath === '/api/shell/retry') { gitshell.retry(); return send(res, 202, gitshell.status()); }
+  if (method === 'POST' && urlPath === '/api/update/token') {
+    return readBody(req, res, (d) => {
+      const t = isObj(d) && typeof d.token === 'string' ? d.token.trim() : '';
+      if (!/^[A-Za-z0-9_\-]{20,255}$/.test(t)) return send(res, 400, { errors: ['token غير صالح'] });
+      fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true }); fs.writeFileSync(TOKEN_FILE, t, { mode: 0o600 });
+      send(res, 200, { ok: true });
+    });
+  }
   if (method === 'POST' && urlPath === '/api/update') { updater.run(); return send(res, 202, updater.status()); }
   if (method === 'POST' && urlPath === '/api/projects/new') {
     return readBody(req, res, (data) => {
