@@ -42,7 +42,8 @@
             el('div', { text: 'المشروع: ' + (it.project || it.project_id || '-') }),
             el('div', { text: 'الوكيل: ' + (it.agent || '-') }),
             el('div', { text: 'السبب: ' + (it.approval_reason || it.summary_ar || '-') })].concat(
-              window.officeResumeCmd && (it.project || it.project_id) ? [window.officeResumeCmd(it.project || it.project_id)] : [])));
+              it.gate && window.officeGate ? [window.officeGate(it.project, loadWaiting)]
+                : window.officeResumeCmd && (it.project || it.project_id) ? [window.officeResumeCmd(it.project || it.project_id)] : [])));
         });
       });
     }).catch(function () { $('#waitCount').textContent = '؟'; $('#waitList').textContent = 'تعذّر تحميل القائمة'; });

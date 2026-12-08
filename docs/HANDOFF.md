@@ -74,3 +74,6 @@ architecture inputs, skip stages). The fixes have **not been exercised by a run 
 - Create the Facebook/Instagram business accounts' content plan approval flow (agents draft only).
 - WhatsApp QR scan on the laptop (deferred by owner: "بعدين").
 - Decide on X via Buffer.
+
+## 9. Office runs the pipeline (2026-12-08)
+The office server now runs `/company` stages itself (`office/pipeline.js`) after the manager creates a project; gates are answered by the owner in the office (buttons or typed `موافق P-001`). Skill installs go through `office/skills.js`. Details: `office/README.md`.

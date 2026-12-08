@@ -34,6 +34,26 @@
   }
   window.officeResumeCmd = cmdBlock;
 
+  // Gate buttons: the owner's own click answers the gate (موافق / عدّل / ارفض). Text is set with textContent only.
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.errors && j.errors[0]) || 'فشل'); return j; }); });
+  }
+  function gateBlock(id, after) {
+    var note = el('input', { type: 'text', 'aria-label': 'ملاحظة أو تعديل للمشروع ' + id, placeholder: 'تعديل (اختياري للموافقة)', 'class': 'pj-note' });
+    var out = el('small', { role: 'status' });
+    function go(action) {
+      var t = note.value.trim();
+      if (action === 'edit' && !t) { out.textContent = 'اكتب التعديل الأول'; return; }
+      out.textContent = '…';
+      post('/api/projects/' + id + '/decision', { action: action, text: t }).then(function () { out.textContent = 'تمام'; if (after) after(); }, function (e) { out.textContent = e.message; });
+    }
+    var yes = el('button', { type: 'button', text: 'موافق' }), edit = el('button', { type: 'button', text: 'عدّل' }), no = el('button', { type: 'button', text: 'ارفض' });
+    yes.onclick = function () { go('approve'); }; edit.onclick = function () { go('edit'); }; no.onclick = function () { go('reject'); };
+    return el('div', { 'class': 'pj-cmd' }, [note, yes, edit, no, out]);
+  }
+  window.officeGate = gateBlock;
+
   function msg(text, cls) { var m = $('#pjMsg'); m.textContent = ''; m.className = cls || ''; if (text) m.appendChild(document.createTextNode(text)); return m; }
 
   /* ---------- confirm + send ---------- */
@@ -43,6 +63,14 @@
   function cancel() { pending = null; $('#pjConfirm').hidden = true; }
   function send() {
     var body = pending; cancel(); if (!body) return;
+    if (body.kind === 'new') {
+      msg('بنسجّل المشروع ونشغّله…');
+      post('/api/projects/new', { request: body.request }).then(function (j) {
+        msg(j.started ? 'المشروع ' + j.id + ' اتسجل وبدأ يشتغل. التقدم هنا وفي شات الفريق، والموافقات في "في انتظارك".' : 'المشروع ' + j.id + ' اتسجل بس ما بدأش: ' + j.note, j.started ? 'ok' : 'pj-err');
+        $('#pjReq').value = ''; loadProjects();
+      }, function (e) { msg(e.message, 'pj-err'); });
+      return;
+    }
     var cmd = body.kind === 'new' ? '/company "' + body.request.replace(/"/g, '\u201d').replace(/\s*\n\s*/g, ' ') + '"'
       : body.kind === 'daily' ? '/company daily' : '/company report ' + body.month;
     var m = msg('افتح Claude Code في فولدر الشركة والصق الأمر ده. إنت اللي بتشغّله وبتوافق على كل خطوة:', 'ok');
@@ -79,7 +107,16 @@
           el('div', { 'class': 'row' }, [el('strong', { text: p.id + (p.title ? ' - ' + p.title : '') }),
             el('span', { 'class': 'pj-state' + (wait ? ' st-wait' : ''), text: STATE[p.state] || p.state || '-' })]),
           el('div', { 'class': 'pj-cur', text: 'المرحلة الحالية: ' + (nameOf(p.current_stage) || '-') }), strip(p)]);
-        if (wait) { card.appendChild(el('strong', { 'class': 'pj-need', text: 'محتاج موافقتك' })); card.appendChild(cmdBlock(p.id)); }
+        if (wait) {
+          card.appendChild(el('strong', { 'class': 'pj-need', text: 'محتاج موافقتك' + (p.pending ? ': ' + p.pending.stage : '') }));
+          if (p.pending && p.pending.reason) card.appendChild(el('div', { text: p.pending.reason }));
+          card.appendChild(p.pending ? gateBlock(p.id, loadProjects) : cmdBlock(p.id));
+        }
+        if (p.state === 'queued' || p.state === 'failed') {
+          var go = el('button', { type: 'button', text: p.state === 'failed' ? 'كمّل من المرحلة اللي وقفت' : 'ابدأ المشروع' });
+          go.onclick = function () { go.disabled = true; post('/api/projects/' + p.id + '/start').then(loadProjects, function (e) { go.textContent = e.message; }); };
+          card.appendChild(go);
+        }
         box.appendChild(card);
       });
     }).catch(function () {
