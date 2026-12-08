@@ -32,8 +32,10 @@
   var timer = null;
 
   function qrSvg(text) {
-    var q = qrcode(0, 'M'); q.addData(text); q.make();
-    return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    try {
+      var q = qrcode(0, 'M'); q.addData(text); q.make();
+      return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+    } catch (e) { return '<div class="errors">تعذّر رسم الكود (' + esc(e && e.message) + '). انسخ الرابط يدويًا.</div>'; }
   }
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d; }
   function settings(box, s) {
@@ -77,7 +79,7 @@
       on('tsServe', function () { this.disabled = true; tsPost('serve').then(function (j) { if (j.errors) b.insertAdjacentHTML('beforeend', '<div class="errors"></div>'), b.lastChild.textContent = j.errors[0]; else paint(); }); });
       on('tsStop', function () { tsPost('stop').then(function () { paint(); }); });
       on('tsTun', function () { api('/api/remote/config', { mode: 'tunnel' }).then(paint); });
-      if (t.serving && t.url) { $('#tsQr').innerHTML = qrSvg(t.url); $('#tsUrl').textContent = t.url; $('#tsCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(t.url); this.textContent = 'اتنسخ ✓'; }; }
+      if (t.serving && t.url) { $('#tsUrl').textContent = t.url; $('#tsQr').innerHTML = qrSvg(t.url); $('#tsCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(t.url); this.textContent = 'اتنسخ ✓'; }; }
       if (t.signedIn && tsPopup && !tsPopup.closed) { try { tsPopup.close(); } catch (e) { /* ignore */ } }
       if (again) timer = setTimeout(function () { if (!sec.hidden) paint(); }, 2000);
     });
@@ -102,7 +104,7 @@
       box.appendChild(el(h));
       if (s.enabled) { var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'ارجع لـ Tailscale (الأفضل)'; bt.onclick = function () { api('/api/remote/config', { mode: 'tailscale' }).then(paint); }; box.appendChild(bt); }
       if (s.enabled && s.url) {
-        $('#rmQr').innerHTML = qrSvg(s.url); box.querySelector('.url').textContent = s.url;
+        box.querySelector('.url').textContent = s.url; $('#rmQr').innerHTML = qrSvg(s.url);
         $('#rmCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(s.url); this.textContent = 'اتنسخ ✓'; };
         if (!s.stable) box.appendChild(el('<div class="note">الرابط ده بيتغيّر لما اللاب توب يتقفل. لرابط ثابت: أنشئ Cloudflare tunnel مجاني والصق التوكن والنطاق تحت.</div>'));
       }
