@@ -44,6 +44,7 @@ module.exports = function makeTailscale({ dataDir, port: initPort, log, deps }) 
     const exe = win ? 'tailscale.exe' : 'tailscale';
     const cands = [];
     if (win) for (const k of ['ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432']) if (d.env[k]) cands.push(path.win32.join(d.env[k], 'Tailscale', exe));
+    if (win && d.env.LOCALAPPDATA) cands.push(path.win32.join(d.env.LOCALAPPDATA, 'Tailscale', exe));
     for (const dir of String(d.env.PATH || d.env.Path || '').split(win ? ';' : ':')) if (dir) cands.push((win ? path.win32 : path).join(dir, exe));
     return cands.find((c) => d.exists(c)) || null;
   }
@@ -94,7 +95,7 @@ module.exports = function makeTailscale({ dataDir, port: initPort, log, deps }) 
         // `start` goes through ShellExecute, so Windows shows its own admin (UAC) prompt; plain spawn would fail with EACCES.
         const p = d.spawn(d.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /wait "' + dest + '" /quiet"']);
         const code = await new Promise((res) => { p.on('error', () => res(-1)); p.on('exit', (c) => res(c)); });
-        for (let i = 0; i < 20 && !find(); i++) await new Promise((r) => setTimeout(r, d.pollMs === undefined ? 1500 : d.pollMs));
+        for (let i = 0; i < 120 && !find(); i++) await new Promise((r) => setTimeout(r, d.pollMs === undefined ? 1500 : d.pollMs));
         if (!find()) throw new Error(code === 0 ? 'التثبيت خلص بس الأداة مش ظاهرة' : 'التثبيت اتلغى أو فشل (' + code + ')');
         st = { phase: 'idle', error: null, loginUrl: null, progress: 100 };
         log('tailscale: installed');
