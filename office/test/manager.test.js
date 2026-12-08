@@ -114,3 +114,59 @@ test('failed Claude run is reported, nothing is written as a reply', async () =>
   assert.strictEqual(await t.mgr.replyManager('manager'), 'not logged in');
   assert.strictEqual(t.chats.manager.length, 1);
 });
+
+async function openMeet(t, text) {
+  const r = t.mgr.createMeeting('خطة', ['backend', 'qa']);
+  t.chats['meet-' + r.meeting.id] = [{ from: 'owner', text }];
+  return r.meeting.id;
+}
+
+test('meeting: addressing one person lets only that person reply', async () => {
+  const t = setup([ok(JSON.stringify({ replies: [{ from: 'backend', text: 'تمام' }, { from: 'qa', text: 'وانا كمان' }] }))]);
+  const id = await openMeet(t, 'backend قولي رأيك');
+  await t.mgr.replyMeeting(id);
+  const out = t.chats['meet-' + id].filter((m) => m.from !== 'owner');
+  assert.deepStrictEqual(out.map((m) => m.from), ['backend']);
+  assert.match(t.calls[0].prompt, /addressed ONLY: backend/);
+});
+
+test('meeting: group question caps replies at 3', async () => {
+  const many = ['backend', 'qa', 'backend', 'qa', 'backend'].map((f) => ({ from: f, text: 'x' }));
+  const t = setup([ok(JSON.stringify({ replies: many }))]);
+  const id = await openMeet(t, 'يا جماعة رأيكم؟');
+  await t.mgr.replyMeeting(id);
+  assert.strictEqual(t.chats['meet-' + id].filter((m) => m.from !== 'owner').length, 3);
+});
+
+test('meeting: ending words close it and write minutes', async () => {
+  const t = setup([ok(JSON.stringify({ summary: 'ملخص', decisions: ['قرار'], tasks: [{ owner: 'qa', task: 'اختبر', due: '2026-12-10' }] }))]);
+  const id = await openMeet(t, 'تمام كده خلصنا الاجتماع');
+  assert.ok(t.mgr.isEndWords('خلصنا الاجتماع'));
+  await t.mgr.replyMeeting(id);
+  const m = t.mgr.readMeeting(id);
+  assert.strictEqual(m.status, 'closed');
+  assert.strictEqual(m.minutes.tasks.length, 1);
+});
+
+test('meeting minutes merge into a new and an existing project', async () => {
+  const t = setup([ok(JSON.stringify({ summary: 'ملخص', decisions: ['استخدم RTL'], tasks: [] }))]);
+  const id = await openMeet(t, 'x');
+  await t.mgr.endMeeting(id);
+  const r = await t.mgr.execAction({ type: 'create_project', title: 'موقع', request: 'موقع عيادة', meeting: id });
+  assert.match(r, /✔/);
+  const dir = path.join(t.PROJECTS, 'P-001');
+  assert.match(fs.readFileSync(path.join(dir, 'input', 'constraints.md'), 'utf-8'), /استخدم RTL/);
+  assert.match(fs.readFileSync(path.join(dir, 'input', 'request.txt'), 'utf-8'), /استخدم RTL/);
+  const r2 = await t.mgr.execAction({ type: 'add_constraints', project: 'P-001', meeting: id });
+  assert.match(r2, /✔/);
+});
+
+test('employee chat runs actions with the same whitelist and screen', async () => {
+  const t = setup([ok('حاضر\n```actions\n[{"type":"assign_task","owner":"qa","task":"t"},{"type":"create_project","request":"forex bot"}]\n```')]);
+  t.chats.backend = [{ from: 'owner', text: 'كلّف qa' }];
+  await t.mgr.replyManager('backend', { id: 'backend', title: 'المبرمج', body: '' });
+  const out = t.chats.backend.map((m) => m.from + ':' + m.text);
+  assert.ok(out.some((x) => x.startsWith('backend:حاضر')));
+  assert.ok(out.some((x) => /✔ اتكلّف/.test(x)));
+  assert.ok(out.some((x) => /ممنوع/.test(x)));
+});

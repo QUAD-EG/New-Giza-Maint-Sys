@@ -331,19 +331,14 @@ const remote = require('./remote')({ dataDir: DATA, port: 0, log: logClaude });
 const auth = require('./auth')({ findClaude, childEnv, dataDir: DATA, log: logClaude });
 
 async function replyFor(ch) {
-  if (ch === 'manager') return manager.replyManager(ch);
+  if (ch === 'manager' || ch === 'team') return manager.replyManager(ch);
   if (ch.startsWith('meet-')) return manager.replyMeeting(ch.slice(5));
   const responder = responderOf(ch);
   let body = '';
   try { body = agentBody(responder); } catch { /* fall back to the generic role line */ }
-  const prompt = `${body}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
-    + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
-  const r = await runOnce(prompt, { tools: 'Read,Glob,Grep,WebSearch,WebFetch', timeoutMs: 120000, maxTurns: 8 });
-  if (!r.ok) return r.err;
-  chatAppend(ch, responder, r.text);
-  return null;
+  const info = manager.agentTitle(responder);
+  return manager.replyManager(ch, { id: responder, title: info, body: String(body).slice(0, 1500) });
 }
-
 function queueReply(ch) {
   const job = jobOf(ch);
   if (!findClaude()) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }

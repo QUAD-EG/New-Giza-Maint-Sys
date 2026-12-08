@@ -71,6 +71,8 @@ function createPipeline(d) {
       'المدخلات: ' + st.inputs.map((p) => path.join(pd, p)).join(', '),
       `المخرج المطلوب: ${path.join(pd, st.agent)}${path.sep} + stage.json`,
       `Project folder: ${pd}. Paths in your instructions written as projects/<ID>/... mean this folder. Write only inside it.`];
+    const cons = path.join(pd, 'input', 'constraints.md');
+    if (fs.existsSync(cons)) lines.push('قيود من محاضر اجتماعات الشركة (إلزامية، التزم بيها): ' + cons);
     if (fs.existsSync(prev)) lines.push('Previous stage.json (read it if this is a rerun): ' + prev);
     if (note) lines.push('ملاحظة: ' + one(note));
     const owner = (chatRead(st.agent) || []).filter((m) => m && m.from === 'owner').slice(-5).map((m) => one(m.text));
