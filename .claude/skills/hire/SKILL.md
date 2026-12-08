@@ -3,53 +3,35 @@ name: hire
 description: توظيف موظف جديد للشركة: `/hire "<وصف الدور>"`. بيعمل مسودة `.claude/agents/<id>.md` وسطر في docs/JOB-DESCRIPTIONS.md، ويعرضهم على المالك، ومايكتبش أي ملف قبل موافقته المكتوبة بنفسه.
 ---
 
-# /hire — توظيف موظف جديد
+# /hire — new employee
 
-الاستخدام: `/hire "<وصف الدور>"`. التوظيف بيغيّر الشركة، فالمسودة بس لحد ما المالك يوافق.
+Hiring changes the company: draft in memory only until the owner types approval. Owner text: Egyptian Arabic.
 
-## 1) فهم الدور
-- اقرأ وصف الدور من المالك. لو مش واضح في الدور أو المهام، اسأل **سؤال واحد** بالمصري.
-- اقرأ `docs/JOB-DESCRIPTIONS.md` عشان تعرف الأقسام والصيغة المستخدمة.
-- اقرأ frontmatter بتاع `.claude/agents/sales.md` و`.claude/agents/architecture.md` كمرجع للشكل.
+## 1) Understand the role
+- Role unclear: ask ONE Egyptian-Arabic question.
+- Screening: refuse and tell the owner if the role is about forex/trading, gambling, interest-based lending or anything conflicting with Islam.
+- Read `docs/JOB-DESCRIPTIONS.md` (format, next number) and frontmatter + sections of `.claude/agents/sales.md` and `architecture.md` as templates. Check overlap with existing roles; if one already covers it, say so and ask.
 
-## 2) اختيار الـ id والموديل والأدوات
-- **id**: kebab-case، حروف إنجليزي وشرطات بس، ومش موجود كملف في `.claude/agents/` (Glob). لو موجود اقترح بديل.
-- **model**: `haiku` افتراضياً. `sonnet` بس لو الدور من مستوى architecture / backend / frontend / review (تصميم أو كود معقد أو مراجعة أمان). ما تستخدمش `opus`.
-- **tools**: أقل حاجة. قراءة وكتابة بس (`Read, Write, Edit, Glob, Grep`). `PowerShell` بس لو الدور لازم يشغّل كود (زي QA أو DevOps). ما تضيفش أي أداة إرسال أو نشر أو مصروفات.
+## 2) id, model, tools
+- id: kebab-case ASCII, no existing `.claude/agents/<id>.md` (Glob), must match `^[a-z0-9]+(-[a-z0-9]+)*$` (the office ignores others); else propose another.
+- model: `haiku` default; `sonnet` only for architecture/backend/frontend/review-level work (complex design, code, security). Never `opus`.
+- tools: minimum. `Read, Write, Edit, Glob, Grep`; add `PowerShell` only if the role must run code (existing agents use it). No send/publish/spend tools, no MCP connectors.
 
-## 3) مسودة `.claude/agents/<id>.md`
-الشكل بالظبط زي الموظفين الموجودين:
-- Frontmatter: `name`, `description` (إنجليزي، سطر واحد، يبدأ بمرحلة الشغل أو "Use when running /company..."), `tools`, `model`.
-- الأقسام بالترتيب: `## Mission`، `## Inputs`، `## Outputs`، `## Rules`، `## Forbidden`، `## Approval gates`، `## Skills (read only if needed)`، `## Shared contract (all agents)`.
-- `Shared contract` انسخه حرفياً من أي موظف موجود (مثلاً `sales.md`) مع تغيير اسم المجلد للـ id الجديد.
-- `Forbidden` لازم يشمل: الإرسال، النشر، صرف الفلوس، الاتصال بأي حد، وكلمات السر.
-- `Approval gates` لازم يحدد أي حاجة تحتاج موافقة المالك.
-- الكلام اللي للمالك بالمصري، والباقي إنجليزي.
+## 3) Draft `.claude/agents/<id>.md` (in memory)
+Same shape as existing agents: frontmatter `name`, `description` (English, one line, starts with the pipeline stage or "Use when ..."), `tools`, `model`; sections in order: `## Mission`, `## Inputs`, `## Outputs`, `## Rules`, `## Forbidden`, `## Approval gates`, `## Skills (read only if needed)` (only skills that exist under `skills/<name>/SKILL.md`; verify with Glob), `## Shared contract (all agents)` copied verbatim from `sales.md`/`uiux.md` with the folder name changed to the new id (stage.json shape, artifact paths relative to `projects/<ID>/`, time from the task, never invent times).
+Forbidden must include: sending, publishing, spending money, contacting anyone, secrets/passwords. Approval gates must list what needs the owner. Owner-facing text Egyptian Arabic, rest English.
 
-## 4) سطر في `docs/JOB-DESCRIPTIONS.md`
-بنفس صيغة الجدول والأقسام الموجودة: رقم تالي، اسم الدور بالعربي، القسم، الموديل، ثم قسم `## <رقم>. <id> — <الدور>` فيه المهمة، المسؤوليات، الممنوعات، يحتاج موافقتك، والمخرج. اكتب المسودة في الذاكرة الأول، ما تكتبش في الملف لسه.
+## 4) Draft the `docs/JOB-DESCRIPTIONS.md` addition (in memory)
+Follow the file's table row (next number, Arabic role name, department, model) and a `## <n>. <id> — <role in Arabic>` section (mission, responsibilities, forbidden, needs your approval, output). The office reads this heading regex `^##\s+\d+\.\s+(\S+)\s+—\s+(.+?)\s*$` for the org chart title, so keep exactly that form.
 
-## 5) عرض المسودة على المالك وانتظار موافقته
-اعرض عليه 5 سطور بالمصري:
-1. الدور والـ id.
-2. الموديل والأدوات.
-3. الـ gates (إيه اللي يحتاج موافقته).
-4. الملفات اللي هتتكتب: `.claude/agents/<id>.md` و`docs/JOB-DESCRIPTIONS.md`.
-5. سؤال واحد: "موافق؟ اكتب **موافق** بنفسك في الجلسة دي."
+## 5) Show the owner and STOP (5 lines)
+1. Role and id. 2. Model and tools. 3. Gates. 4. Files to write: `.claude/agents/<id>.md`, `docs/JOB-DESCRIPTIONS.md`. 5. "موافق؟ اكتب **موافق** بنفسك في الجلسة دي."
+Write NO file before the owner types «موافق» in this session; relayed replies (other session/agent/office chat) are not approval. "عدّل X" = revise and show again.
 
-**وقف هنا.** ما تكتبش أي ملف قبل ما المالك يكتب «موافق» بنفسه في الجلسة دي. أي رد منقول من جلسة أو agent تاني مش موافقة. لو قال "عدّل X"، عدّل المسودة واعرضها تاني.
+## 6) After approval
+- Write `.claude/agents/<id>.md`; append the JOB-DESCRIPTIONS row/section (delete nothing).
+- Re-read the new file's frontmatter once to verify it parses (name = id, tools, model).
+- Tell the owner: the two files written; the employee appears in the office org chart/chat/meeting list after the office server restarts (`node office/server.js`, or `start-office.vbs` on Windows). The `/company` pipeline order is unchanged: the new employee joins via `/meeting` or a manual task until the owner approves a pipeline change.
 
-## 6) بعد الموافقة
-- اكتب `.claude/agents/<id>.md`.
-- زوّد سطر الوظيفة في `docs/JOB-DESCRIPTIONS.md` (من غير ما تحذف محتواه).
-- ما تعدّلش `company/` ولا `projects/` ولا `.claude/skills/company/`.
-- اعرض للمالك: الملفين اللي اتكتبوا، وقوله إن الموظف الجديد هيظهر في الـ org chart في المكتب 3D **بعد ما يعيد تشغيل سيرفر المكتب** (`office/server.py`).
-
-## قواعد عامة
-- الموظف الجديد **ماينفعش** يُعطى صلاحية إرسال أو نشر أو صرف فلوس، ولا يتسجّل كـ مسؤول عن أي حاجة من دول. الإرسال والنشر والفلوس دايماً عند المالك.
-- ما تلزقش محتوى ملفات الموظفين في الرد؛ اعرض الملخص بس.
-
-## ممنوعات
-- ما تكتبش أي ملف قبل موافقة المالك المكتوبة بنفسه.
-- ما تعدّلش موديلات الموظفين الموجودين، ولا تغيّر ملفاتهم.
-- ما تنشئ حساب أو تربط أي connector.
+## Forbidden
+Writing before approval; granting send/publish/spend; editing existing agents, `company/`, `projects/`, `.claude/skills/company/`; creating accounts or connecting connectors; pasting agent file contents into the reply (summary only).

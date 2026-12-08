@@ -82,6 +82,8 @@ function validate(d) {
       if (typeof n !== 'string' || !n.trim() || n.length > 200) errs.push(`${p}.name_ar must be a string of 1..200 chars`);
     });
   }
+  const ic = get(d, 'internal_cost_per_day');
+  if (ic != null && !(isNum(ic) && ic >= 0)) errs.push('internal_cost_per_day must be null or a number >= 0');
   const dr = get(d, 'discount_rules');
   if (!isObj(dr)) errs.push('discount_rules must be an object');
   else {
@@ -238,12 +240,25 @@ function findClaude() {
   const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
   const cands = [];
   if (process.env.CLAUDE_BIN) cands.push(process.env.CLAUDE_BIN);
-  for (const dir of (process.env.PATH || '').split(path.delimiter).filter(Boolean)) {
-    for (const n of ['claude.exe', 'claude.cmd', 'claude']) cands.push(path.join(dir, n));
+  // PATH: skip the Claude desktop app folder (its claude.exe is the GUI app, not the CLI; it never answers -p).
+  const dirs = (process.env.PATH || '').split(path.delimiter).filter((d) => d && !/AnthropicClaude/i.test(d));
+  for (const dir of dirs) {
+    for (const n of (process.platform === 'win32' ? ['claude.cmd', 'claude.exe'] : ['claude'])) cands.push(path.join(dir, n));
   }
   if (process.env.USERPROFILE) cands.push(path.join(process.env.USERPROFILE, '.local', 'bin', 'claude.exe'));
   if (process.env.APPDATA) cands.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
-  claudeBin = cands.find(isFile) || null;
+  // Claude desktop app ships its own Claude Code: %APPDATA%\Claude\claude-code\<version>\claude.exe (newest first)
+  for (const base of [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean)) {
+    const dir = path.join(base, 'Claude', 'claude-code');
+    let vers = [];
+    try { vers = fs.readdirSync(dir).sort((x, y) => y.localeCompare(x, undefined, { numeric: true })); } catch { /* not there */ }
+    for (const v of vers) {
+      cands.push(path.join(dir, v, 'claude.exe'));
+      for (const h of ls(path.join(dir, v))) cands.push(path.join(dir, v, h, 'claude.exe')); // <version>\<hash>\claude.exe
+    }
+  }
+  claudeBin = cands.filter((p) => !/AnthropicClaude/i.test(p)).find(isFile) || null;
+  if (!claudeBin) { claudeBin = undefined; return null; } // search again next time (user may install it)
   return claudeBin;
 }
 
@@ -254,34 +269,54 @@ const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
 const responderOf = (ch) => (ch === 'team' ? 'orchestrator' : ch);
 
+function logClaude(line) {
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    const f = path.join(DATA, 'claude.log');
+    try { if (fs.statSync(f).size > 200000) fs.renameSync(f, f + '.old'); } catch { /* none yet */ }
+    fs.appendFileSync(f, `${iso()} ${line}\n`, 'utf-8');
+  } catch { /* ignore */ }
+}
+
+// Env for the CLI: drop variables that make it think it runs nested inside another Claude Code / SDK host.
+function childEnv() {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_SDK)/i.test(k) || /^ANTHROPIC_MODEL$/i.test(k)) delete env[k];
+  return env;
+}
+
 function queueReply(ch) {
   const bin = findClaude(), job = jobOf(ch);
-  if (!bin) return;
+  if (!bin) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }
   if (job.running) { job.pending = true; return; }
   job.running = true; job.error = null;
   const responder = responderOf(ch);
+  logClaude(`${ch}: start (bin=${bin})`);
   let done = false;
   const finish = (err) => {
     if (done) return;
+    logClaude(`${ch}: ${err ? 'ERROR ' + err : 'ok'} (bin=${bin})`);
     done = true; job.running = false; job.error = err || null;
     if (job.pending) { job.pending = false; queueReply(ch); }
   };
   try {
-    let model = 'haiku', body = '';
+    const model = 'haiku'; // chat always runs on Haiku (cheap); real work runs in /company with each agent's own model
+    let body = '';
     const raw = readText(path.join(AGENTS_DIR(), responder + '.md'));
     const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
     body = fm ? fm[2] : raw;
-    const mm = fm && /^model:\s*["']?(haiku|sonnet)\b/m.exec(fm[1]);
-    if (mm) model = mm[1];
     const prompt = `${body.trim()}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
       + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
     const args = ['-p', '--model', model, '--allowedTools', 'Read,Glob,Grep',
       '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task',
-      '--permission-mode', 'dontAsk', '--strict-mcp-config', '--max-turns', '4', '--output-format', 'text'];
+      '--permission-mode', 'dontAsk', '--strict-mcp-config',
+      // chat-settings.json blanks ANTHROPIC_BASE_URL/AUTH_TOKEN/MODEL that a user-level ~/.claude/settings.json may set
+      // (e.g. a local proxy that is not running): chat then uses the owner's own Claude login with real Haiku.
+      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', '8', '--output-format', 'text'];
     const cmd = /\.cmd$/i.test(bin);
     const child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
       cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
-      { cwd: ROOT, windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
+      { cwd: ROOT, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '', errOut = '';
     const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
     const timer = setTimeout(() => { killTree(); finish('timeout after 120s'); }, 120000);
@@ -304,6 +339,58 @@ function queueReply(ch) {
     child.stdin.end(prompt);
   } catch (e) { finish(`reply failed: ${e.message}`); }
 }
+
+// One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
+// Build runs may write files, but only inside the project folder passed as cwd (no shell).
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12 } = {}) {
+  return new Promise((resolve) => {
+    const bin = findClaude();
+    if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' : tools;
+    const denied = write ? 'Bash,PowerShell,NotebookEdit,Agent,Task' : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
+    const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
+      '--permission-mode', 'dontAsk', '--strict-mcp-config',
+      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', 'text'];
+    const cmd = /\.cmd$/i.test(bin);
+    let child;
+    try {
+      child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
+        cmd ? ['/d', '/s', '/c', '""' + bin + '" ' + args.map((a) => (/[\s,]/.test(a) ? '"' + a + '"' : a)).join(' ') + '"'] : args,
+        { cwd, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) { return resolve({ ok: false, err: e.message }); }
+    let out = '', errOut = '', done = false;
+    const end = (r) => { if (!done) { done = true; resolve(r); } };
+    const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
+    const timer = setTimeout(() => { killTree(); end({ ok: false, err: 'timeout' }); }, timeoutMs);
+    child.stdout.on('data', (c) => { if (out.length < 200000) out += c; });
+    child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
+    child.stdin.on('error', () => {});
+    child.on('error', (e) => { clearTimeout(timer); end({ ok: false, err: 'spawn failed: ' + e.message }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0 && out.trim()) return end({ ok: true, text: out.trim() });
+      end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : '') });
+    });
+    child.stdin.end(prompt);
+  });
+}
+function agentBody(role) {
+  try {
+    const raw = readText(path.join(AGENTS_DIR(), role + '.md'));
+    const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
+    return (fm ? fm[2] : raw).trim();
+  } catch { return 'You are the ' + role + ' employee of QUAD.'; }
+}
+// Team chat line from the orchestrator (the office shows it in شات الفريق).
+function say(text) {
+  try {
+    fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
+    fs.appendFileSync(path.join(DATA, 'chat', 'team.jsonl'), JSON.stringify({ from: 'orchestrator', text: String(text).slice(0, 4000), at: iso() }) + '\n', 'utf-8');
+  } catch { /* chat is best effort */ }
+}
+const plans = require('./plans.js').createPlans({ DATA, iso, runOnce, agentBody, say });
+const builds = require('./build.js').createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans });
+const testRuns = require('./testrun.js').createTestRuns({ ROOT });
 
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
@@ -385,7 +472,7 @@ function handle(req, res) {
   if (!okHosts.includes(String(req.headers.host || '').toLowerCase())) return send(res, 403, { errors: ['bad host'] });
   const origin = req.headers.origin;
   if (origin && !okHosts.map((h) => `http://${h}`).includes(String(origin).toLowerCase())) return send(res, 403, { errors: ['bad origin'] });
-  if ((req.method === 'POST' || req.method === 'PUT') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
+  if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
   const qi = req.url.indexOf('?');
   const urlPath = qi < 0 ? req.url : req.url.slice(0, qi);
   const query = qi < 0 ? '' : req.url.slice(qi + 1);
@@ -417,9 +504,78 @@ function handle(req, res) {
       }
       return send(res, 200, chatRead(ch));
     }
+    if (urlPath === '/api/plans') return send(res, 200, plans.list());
+    if (urlPath.startsWith('/api/plans/')) { const p = plans.read(urlPath.slice('/api/plans/'.length)); return p ? send(res, 200, p) : send(res, 404, { errors: ['plan not found'] }); }
+    if (urlPath === '/api/feedback') return send(res, 200, plans.listFeedback());
+    if (urlPath === '/api/test-runs') return send(res, 200, testRuns.list());
+    if (urlPath.startsWith('/api/builds/')) { const bd = builds.read(urlPath.slice('/api/builds/'.length)); return send(res, 200, bd || { plan_id: urlPath.slice('/api/builds/'.length), status: 'none', steps: [] }); }
+    if (urlPath === '/api/tasks') { const pid = new URLSearchParams(query).get('plan'); return send(res, 200, plans.listTasks(pid && /^[0-9a-z]+$/.test(pid) ? pid : null)); }
+    if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
     return serveStatic(res, urlPath);
+  }
+
+  if (method === 'POST' && urlPath === '/api/claude/login') {
+    // Opens a visible console window running `claude` so the owner can sign in (no PowerShell needed).
+    const bin = findClaude();
+    if (!bin) return send(res, 404, { errors: ['Claude Code not found on this computer'] });
+    if (process.platform !== 'win32') return send(res, 400, { errors: ['sign-in window is for Windows'] });
+    const child = require('child_process').spawn('cmd.exe', ['/c', 'start', '"Claude login"', 'cmd.exe', '/k', `"${bin}" --settings "${path.join(__dirname, 'chat-settings.json')}"`],
+      { cwd: ROOT, windowsHide: false, detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
+    child.on('error', () => {});
+    child.unref();
+    logClaude(`login window opened (bin=${bin})`);
+    return send(res, 200, { ok: true, note_ar: 'اتفتح شباك Claude. اكتب /login فيه وسجّل دخول، وبعدين ارجع للمكتب.' });
+  }
+
+  if (method === 'POST' && urlPath === '/api/ping') {
+    // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
+    lastPing = Date.now(); pinged = true;
+    return send(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && urlPath === '/api/plans') {
+    return readBody(req, res, (data) => {
+      const r = isObj(data) && typeof data.request === 'string' ? data.request.trim() : '';
+      if (r.length < 3 || r.length > 2000) return send(res, 400, { errors: ['request must be 3 to 2000 characters'] });
+      send(res, 202, plans.create(r));
+    });
+  }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/decision$/.test(urlPath)) {
+    const id = urlPath.split('/')[3];
+    return readBody(req, res, (data) => {
+      const [p, code, err] = plans.decide(id, isObj(data) ? data.action : undefined, isObj(data) ? data.notes : undefined);
+      if (err) return send(res, code, { errors: [err] });
+      send(res, code, p);
+    });
+  }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/tasks$/.test(urlPath)) {
+    const [made, code, err] = plans.createTasks(urlPath.split('/')[3]);
+    if (err) return send(res, code, { errors: [err] });
+    return send(res, code, made);
+  }
+  if (method === 'POST' && (urlPath === '/api/test-runs/start' || urlPath === '/api/test-runs/stop')) {
+    return readBody(req, res, async (data) => {
+      const id = isObj(data) && typeof data.project === 'string' ? data.project : '';
+      try {
+        const [r, code, err] = urlPath.endsWith('/start') ? await testRuns.start(id) : testRuns.stop(id);
+        if (err) return send(res, code, { errors: [err] });
+        send(res, code, r);
+      } catch (e) { send(res, 500, { errors: [`start failed: ${e.message}`] }); }
+    });
+  }
+  if (method === 'POST' && /^\/api\/plans\/[0-9a-z]+\/build$/.test(urlPath)) {
+    const [bd, code, err] = builds.start(urlPath.split('/')[3]);
+    if (err) return send(res, code, { errors: [err] });
+    return send(res, code, bd);
+  }
+  if (method === 'POST' && urlPath === '/api/feedback') {
+    return readBody(req, res, (data) => {
+      const t = isObj(data) && typeof data.text === 'string' ? data.text.trim() : '';
+      if (t.length < 2 || t.length > 2000) return send(res, 400, { errors: ['text must be 2 to 2000 characters'] });
+      send(res, 200, plans.addFeedback(t));
+    });
   }
 
   if (method === 'POST') {
@@ -431,6 +587,16 @@ function handle(req, res) {
         if (errs) send(res, 400, { errors: errs }); else send(res, 200, result);
         if (!errs && ch !== null && result.from === 'owner') queueReply(ch);
       } catch (e) { send(res, 500, { errors: [`write failed: ${e.message}`] }); }
+    });
+  }
+
+  if (method === 'PATCH') {
+    const m = /^\/api\/tasks\/([0-9a-z-]+)$/.exec(urlPath);
+    if (!m) return send(res, 404, { errors: ['not found'] });
+    return readBody(req, res, (data) => {
+      const [t, code, err] = plans.setTask(m[1], isObj(data) ? data.status : undefined, isObj(data) ? data.note : undefined);
+      if (err) return send(res, code, { errors: [err] });
+      send(res, 200, t);
     });
   }
 
@@ -460,7 +626,18 @@ function parsePort(argv, env) {
   return p;
 }
 
+const BUILD = 'chatfix-2026-12-06-4'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
 }).listen(port, '127.0.0.1', () => console.log(`Serving on http://127.0.0.1:${port}`));
+
+// Lifecycle: the office tab pings every few seconds. Once a tab has pinged and then goes silent
+// for 20 s (tab or window closed), the server exits. Opening the office starts it again.
+let lastPing = Date.now(), pinged = false;
+setInterval(() => {
+  if (pinged && Date.now() - lastPing > 20000) {
+    console.log('office tab closed; stopping server');
+    process.exit(0);
+  }
+}, 3000).unref();

@@ -41,23 +41,7 @@
 6. أي نشر حقيقي، أو صرف فلوس إعلانات، أو بعت رسالة لعميل.
 
 ## الموظفين (15)
-| الاسم | الدور | الموديل |
-|---|---|---|
-| intake | استقبال العملاء وكتابة الـ brief | Haiku |
-| finance | عرض السعر والفاتورة وتكلفة التنفيذ | Haiku |
-| orchestrator | مدير المشروع: الخطة والجدول | Haiku |
-| requirements | محلل المتطلبات | Haiku |
-| uiux | مصمم الواجهات وprototype | Haiku |
-| architecture | المهندس المعماري (stack وAPI) | Sonnet |
-| database | مهندس قواعد البيانات | Haiku |
-| backend | مطور الباك إند | Sonnet |
-| frontend | مطور الفرونت إند | Sonnet |
-| review | مراجع الكود والأمان | Sonnet |
-| qa | مهندس الاختبارات | Haiku |
-| devops | النشر والتشغيل | Haiku |
-| sales | التسويق والمبيعات | Haiku (Sonnet للتفاوض) |
-| account-manager | مدير حسابات الإعلانات | Haiku (Sonnet للتخطيط) |
-| monitoring | المراقبة والتحسين | Haiku |
+الأوصاف الوظيفية الكاملة لكل موظف (الدور، المسؤوليات، المدخلات، المخرجات، KPIs، الحدود) في `docs/JOB-DESCRIPTIONS.md`. كل الموظفين على Haiku.
 
 ## ترتيب الشغل
 ```

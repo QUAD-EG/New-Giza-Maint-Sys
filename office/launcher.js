@@ -114,18 +114,58 @@ function openDefaultBrowser() {
   spawn('rundll32', ['url.dll,FileProtocolHandler', BASE_URL], { windowsHide: true, stdio: 'ignore' }).unref();
 }
 
+// Build id of the server.js that ships with this launcher.
+function expectedBuild() {
+  try { return /const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'))[1]; } catch (_) { return null; }
+}
+
+function getJson(url, timeoutMs) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs }, (res) => {
+      let b = '';
+      res.on('data', (c) => { b += c; });
+      res.on('end', () => { try { resolve(JSON.parse(b)); } catch (_) { resolve(null); } });
+    });
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+  });
+}
+
+// Stop whatever process is listening on our port (an older office server that did not stop with its tab).
+async function freePort() {
+  const out = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true }).stdout || '';
+  const pids = new Set();
+  for (const line of out.split(/\r?\n/)) {
+    if (!/LISTENING/.test(line)) continue;
+    const cols = line.trim().split(/\s+/);
+    if (cols.length >= 5 && cols[1].endsWith(`:${PORT}`)) pids.add(cols[cols.length - 1]);
+  }
+  for (const pid of pids) {
+    log(`stopping old server pid=${pid} on port ${PORT}`);
+    spawnSync('taskkill', ['/PID', pid, '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  }
+  const end = Date.now() + 5000;
+  while (Date.now() < end && await probe(PROBE_URL, 500)) await sleep(250);
+}
+
 async function main() {
   log(`launcher start port=${PORT} url=${BASE_URL}`);
   const exe = findBrowser();
 
   if (await probe(PROBE_URL, 1000)) {
-    log('server already running; not owned by this launcher');
-    if (exe) {
-      spawn(exe, browserArgs(), { stdio: 'ignore', windowsHide: true }).unref();
-    } else {
-      openDefaultBrowser();
+    const running = await getJson(`${BASE_URL}/api/version`, 1000);
+    const want = expectedBuild();
+    if (want && running && running.build === want) {
+      log('server already running with this build; opening window');
+      if (exe) {
+        spawn(exe, browserArgs(), { stdio: 'ignore', windowsHide: true }).unref();
+      } else {
+        openDefaultBrowser();
+      }
+      return;
     }
-    return;
+    log(`running server build=${running ? running.build : 'none'} differs from ${want}; replacing it`);
+    await freePort();
   }
 
   startServer();
@@ -162,7 +202,7 @@ async function main() {
     return;
   }
   let missing = 0;
-  while (missing < 3) {
+  while (missing < 3 && !serverExited) {
     await sleep(1000);
     missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
   }

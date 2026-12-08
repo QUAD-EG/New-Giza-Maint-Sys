@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>مكتب المدير</title>
 <link rel="stylesheet" href="office.css">
+<link rel="icon" href="data:,">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -13,6 +14,7 @@
   <nav role="tablist" aria-label="أقسام المكتب">
     <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
     <button role="tab" aria-selected="false" data-tab="projects">المشاريع</button>
+    <button role="tab" aria-selected="false" data-tab="plans">الخطط والمدير</button>
     <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
     <button role="tab" aria-selected="false" data-tab="org">الهيكل التنظيمي</button>
     <button role="tab" aria-selected="false" data-tab="chat">شات الفريق</button>
@@ -34,6 +36,7 @@
         <span id="saved" class="ok" aria-live="polite"></span>
       </div>
       <div id="errors" class="errors" role="alert" hidden></div>
+      <h2>تكلفة الشغل</h2><div id="cost"></div>
       <h2>الخدمات</h2><div id="services"></div>
       <h2>الإضافات</h2><div id="addons"></div>
       <h2>قواعد الخصم</h2><div id="discount"></div>
@@ -80,6 +83,7 @@
       </aside>
     </div>
   </section>
+  <section id="tab-plans" role="tabpanel" aria-label="الخطط والمدير" hidden></section>
   <section id="tab-org" role="tabpanel" aria-label="الهيكل التنظيمي" hidden></section>
   <section id="tab-chat" role="tabpanel" aria-label="شات الفريق" hidden>
     <h2>شات الفريق</h2><div id="teamChat" class="chat"></div>
@@ -101,8 +105,10 @@
     <h2>اجتماعات سابقة</h2><div id="mtList" class="panel-list" aria-live="polite"></div>
   </section>
 </main>
+<script src="heartbeat.js"></script>
 <script src="pricing.js"></script>
 <script src="projects.js"></script>
+<script src="plans.js"></script>
 <script src="chat.js"></script>
 <script src="org.js"></script>
 <script src="meeting.js"></script>

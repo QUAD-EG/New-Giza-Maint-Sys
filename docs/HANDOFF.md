@@ -16,7 +16,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 - **Use agents, not your own hands**: delegate every real task to the employees/subagents. The owner said this
   repeatedly ("متشتغلش بايدك", "اعمل وكلاء يعملوا الشغل").
 - **Lowest token cost, highest quality**: main session reads only `stage.json`; pass paths, not contents;
-  Haiku for most agents, Sonnet only for architecture/backend/frontend/review. Never upgrade models on your own.
+  Haiku for every agent (owner request, 2026-12-07). Never upgrade models on your own.
 - **Owner-facing text in Egyptian Arabic**, short and clear. Everything else in English.
 - **Ask one clear question** at each gate; do not proceed without the owner's own reply in the session running `/company`.
 - Never send messages, publish, spend money, close deals, or create accounts without explicit owner approval.
