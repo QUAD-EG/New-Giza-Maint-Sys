@@ -148,6 +148,40 @@ function expectedBuild() {
   try { return /const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'))[1]; } catch (_) { return null; }
 }
 
+// Open the app window; if no page pings the server within 10s (Edge handed off to a hidden/stale instance), open the default browser instead.
+async function openWindow(exe) {
+  const before = (await getJson(`${BASE_URL}/api/active`, 1500) || {}).loads || 0;
+  if (exe) spawn(exe, browserArgs(), { stdio: 'ignore', windowsHide: true }).unref();
+  else { openDefaultBrowser(); return; }
+  for (let i = 0; i < 20; i++) {
+    await sleep(500);
+    const a = await getJson(`${BASE_URL}/api/active`, 1500);
+    if (a && (a.loads || 0) > before) return;
+  }
+  log('no window pinged the server in 10s; opening default browser');
+  openDefaultBrowser();
+}
+
+// Closing the window ends everything: clean quit through the server, then tree-kill whatever still listens on the port.
+async function watchWindowThenStop() {
+  const appearBy = Date.now() + 20000;
+  while (!fs.existsSync(LOCK_FILE) && Date.now() < appearBy) await sleep(500);
+  if (!fs.existsSync(LOCK_FILE)) { log('no window lockfile; server stops itself when the page goes quiet'); server = null; return; }
+  let missing = 0;
+  while (missing < 3 && !serverExited) {
+    await sleep(1000);
+    missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
+  }
+  log('browser window closed; stopping everything');
+  await new Promise((res) => {
+    const r = http.request(`${BASE_URL}/api/quit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': 2 }, timeout: 3000 }, (x) => { x.resume(); x.on('end', res); });
+    r.on('error', res); r.on('timeout', () => { r.destroy(); res(); }); r.end('{}');
+  });
+  await sleep(1500);
+  await freePort();
+  await shutdown(0);
+}
+
 async function remoteOn() {
   const s = await getJson(`${BASE_URL}/api/remote/status`, 2000);
   return Boolean(s && s.hasPassword && s.enabled);
@@ -191,11 +225,8 @@ async function main() {
     const want = expectedBuild();
     if (want && running && running.build === want) {
       log('server already running with this build; opening window');
-      if (exe) {
-        spawn(exe, browserArgs(), { stdio: 'ignore', windowsHide: true }).unref();
-      } else {
-        openDefaultBrowser();
-      }
+      await openWindow(exe);
+      await watchWindowThenStop();
       return;
     }
     log(`running server build=${running ? running.build : 'none'} differs from ${want}; replacing it`);
@@ -207,8 +238,8 @@ async function main() {
     if (serverExited && await probe(PROBE_URL, 1000)) {
       // Another launcher started at the same moment and owns the server: just open a window.
       log('another launcher owns the server; opening window only');
-      if (exe) spawn(exe, browserArgs(), { stdio: 'ignore', windowsHide: true }).unref();
-      else openDefaultBrowser();
+      await openWindow(exe);
+      await watchWindowThenStop();
       return;
     }
     let tail = '';
@@ -222,6 +253,7 @@ async function main() {
   if (!exe) {
     log('no Edge/Chrome found; opening default browser, server stays running');
     openDefaultBrowser();
+    server = null;
     return;
   }
 
@@ -235,21 +267,10 @@ async function main() {
   if (!fs.existsSync(LOCK_FILE)) {
     log('browser window never appeared (20s); opening default browser, server stays running');
     openDefaultBrowser();
+    server = null; // detach: the server stops itself 150 s after the page closes
     return;
   }
-  let missing = 0;
-  while (missing < 3 && !serverExited) {
-    await sleep(1000);
-    missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
-  }
-  log('browser window closed');
-  // Phone access on: keep the server (and its tunnel) running until the owner turns it off.
-  while (!serverExited && await remoteOn()) await sleep(30000);
-  // A project may still be running in the background: keep the server until it is idle (max 6 hours).
-  const until = Date.now() + 6 * 3600 * 1000;
-  while (!serverExited && Date.now() < until && await busy()) await sleep(15000);
-  log('stopping server');
-  await shutdown(0);
+  await watchWindowThenStop();
 }
 
 process.on('SIGINT', () => { shutdown(0); });

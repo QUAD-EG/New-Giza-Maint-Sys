@@ -591,7 +591,7 @@ function handle(req, res) {
       const mine = pipeline.waitingItems(), owned = new Set(mine.map((w) => w.project));
       return send(res, 200, waiting(query.split('&').includes('scope=all')).filter((w) => !owned.has(w.project)).concat(mine));
     }
-    if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() || Boolean(routineBusy.v) });
+    if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() || Boolean(routineBusy.v), lastPing: pinged ? lastPing : 0, loads: pageLoads });
     if (urlPath === '/api/routine') return send(res, 200, { running: routineBusy.v });
     if (urlPath === '/api/update') return send(res, 200, updater.status());
     if (urlPath === '/api/skills') return send(res, 200, skills.list());
@@ -648,10 +648,21 @@ function handle(req, res) {
   }
   if (method === 'POST' && urlPath === '/api/claude/login/cancel') { auth.stop(); return send(res, 200, { ok: true }); }
 
+  if (method === 'POST' && urlPath === '/api/quit') {
+    // Launcher asks for a clean stop: end the tunnel and Tailscale serving, then exit (local only).
+    if (remote.isRemote(req)) return send(res, 403, { errors: ['local only'] });
+    send(res, 200, { ok: true });
+    quit(0);
+    return;
+  }
+
   if (method === 'POST' && urlPath === '/api/ping') {
     // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
-    lastPing = Date.now(); pinged = true;
-    return send(res, 200, { ok: true });
+    return readBody(req, res, (d) => {
+      lastPing = Date.now(); pinged = true;
+      if (d && d.first === true) pageLoads += 1;
+      send(res, 200, { ok: true });
+    });
   }
 
   if (method === 'POST' && urlPath === '/api/plans') {
@@ -792,7 +803,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-2'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-3'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {
@@ -800,11 +811,17 @@ http.createServer((req, res) => {
 }).listen(port, '127.0.0.1', () => { console.log(`Serving on http://127.0.0.1:${port}`); setTimeout(() => { try { pipeline.resumeAll(); } catch (e) { logClaude('resumeAll: ' + e.message); } }, 1500); });
 
 // Lifecycle: the office tab pings every few seconds. Once a tab has pinged and then goes silent
-// for 20 s (tab or window closed), the server exits. Opening the office starts it again.
-let lastPing = Date.now(), pinged = false;
+// for 150 s (tab or window closed; the launcher stops it at once), the server exits. Opening the office starts it again.
+let lastPing = Date.now(), pinged = false, pageLoads = 0;
+function quit(code) {
+  const done = () => process.exit(code);
+  setTimeout(done, 4000).unref();
+  Promise.resolve().then(() => remote.ts.stop()).catch(() => {}).then(done);
+}
 setInterval(() => {
-  if (pinged && Date.now() - lastPing > 20000 && !pipeline.anyRunning() && !remote.active()) {
+  // Closing the window ends everything: server, port, tunnel and Tailscale serving.
+  if (pinged && Date.now() - lastPing > 150000) {
     console.log('office tab closed; stopping server');
-    process.exit(0);
+    quit(0);
   }
 }, 3000).unref();
