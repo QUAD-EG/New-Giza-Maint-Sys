@@ -181,3 +181,27 @@ section[hidden]{display:none!important}
 
 .mt-del,.task-del{align-self:flex-end;font-size:11px;color:#b91c1c;background:none;border:0;cursor:pointer;padding:0 4px}
 .mt-del.ask{font-weight:700}
+
+/* ---------- phone layout: windows become full-screen sheets, dock sticks to the bottom ---------- */
+@media (max-width:760px){
+  body{overscroll-behavior:none}
+  .win{left:0!important;top:0!important;width:100vw!important;height:calc(100dvh - 70px - env(safe-area-inset-bottom))!important;border-radius:0 0 20px 20px;border-width:0 0 1px;transform:translateY(40px)}
+  .win.open{transform:none}
+  .win .rz{display:none}
+  .win-head{padding:12px 16px;font-size:16px;cursor:default}
+  .win-head .wb{min-width:44px;min-height:36px;font-size:20px}
+  .win-body{padding:10px 12px;-webkit-overflow-scrolling:touch}
+  #dock{left:0;right:0;bottom:0;transform:none;max-width:100vw;border-radius:18px 18px 0 0;border-inline:0;border-bottom:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+  #dock::-webkit-scrollbar{display:none}
+  #dock button{flex:0 0 auto;min-width:58px;min-height:52px}
+  #dock button:hover{transform:none}
+  #brand{font-size:14px}
+  input,textarea,select{font-size:16px!important}
+  .o3-panel{top:8px;width:calc(100% - 16px);max-height:55%}
+}
+.rmt{display:grid;gap:10px}
+.rmt input{width:100%;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-size:16px}
+.rmt .qr{background:#fff;padding:8px;border-radius:12px;width:fit-content;margin:0 auto}
+.rmt .qr svg{display:block;width:200px;height:200px}
+.rmt .url{direction:ltr;word-break:break-all;font-size:13px;background:#0001;padding:8px;border-radius:8px;user-select:all}
+.rmt .note{font-size:12px;color:#64748b}

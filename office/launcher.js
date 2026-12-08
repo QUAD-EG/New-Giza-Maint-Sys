@@ -130,6 +130,11 @@ function expectedBuild() {
   try { return /const BUILD = '([^']+)'/.exec(fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8'))[1]; } catch (_) { return null; }
 }
 
+async function remoteOn() {
+  const s = await getJson(`${BASE_URL}/api/remote/status`, 2000);
+  return Boolean(s && s.hasPassword && s.enabled);
+}
+
 function getJson(url, timeoutMs) {
   return new Promise((resolve) => {
     const req = http.get(url, { timeout: timeoutMs }, (res) => {
@@ -218,6 +223,8 @@ async function main() {
     missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
   }
   log('browser window closed');
+  // Phone access on: keep the server (and its tunnel) running until the owner turns it off.
+  while (!serverExited && await remoteOn()) await sleep(30000);
   // A project may still be running in the background: keep the server until it is idle (max 6 hours).
   const until = Date.now() + 6 * 3600 * 1000;
   while (!serverExited && Date.now() < until && await busy()) await sleep(15000);

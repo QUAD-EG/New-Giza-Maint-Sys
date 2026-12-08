@@ -1,0 +1,73 @@
+// Phone access: install icon, logout (on the phone), and the "from anywhere" window (on the laptop only).
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+  function api(u, b) {
+    return fetch(u, b === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function (r) { return r.json().then(function (j) { j.__ok = r.ok; return j; }); });
+  }
+  function dockBtn(id, label, path) {
+    var b = document.createElement('button'); b.id = id; b.setAttribute('aria-label', label);
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg><span>' + label + '</span>';
+    $('#dock').appendChild(b); return b;
+  }
+  var GLOBE = 'M12 3a9 9 0 100 18 9 9 0 000-18zm0 2c1.2 1.400 2 3.200 2.300 5H9.700C10 8.200 10.800 6.400 12 5zM5.300 10a7 7 0 014-4.500C8.700 6.700 8.300 8.300 8.200 10zm0 4h2.900c.1 1.700.5 3.300 1.100 4.500A7 7 0 015.300 14zm5 0h3.400c-.3 2-1.100 3.800-1.700 5-.600-1.200-1.400-3-1.700-5zm5.500 0h2.900a7 7 0 01-4 4.500c.6-1.200 1-2.800 1.100-4.500zm.1-4c-.1-1.700-.5-3.300-1.100-4.500a7 7 0 014 4.500z';
+  var installEvt = null;
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; var b = $('#instBtn'); if (b) b.hidden = false; });
+
+  // Is this the phone (remote) session? The page is not served from localhost then.
+  var local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  if (!local) {
+    var out = dockBtn('outBtn', 'خروج', 'M5 3h8v2H7v14h6v2H5zm10 4l5 5-5 5v-4H9v-2h6z');
+    out.onclick = function () { api('/api/remote/logout', {}).then(function () { location.replace('/login.html'); }); };
+    var ib = dockBtn('instBtn', 'تثبيت', 'M12 3v10l3-3 1.4 1.4L12 16l-4.4-4.6L9 10l3 3zM5 18h14v3H5z'); ib.hidden = !installEvt;
+    ib.onclick = function () { if (installEvt) { installEvt.prompt(); installEvt = null; ib.hidden = true; } };
+    return;
+  }
+
+  var sec = document.createElement('section'); sec.id = 'tab-remote'; sec.dataset.title = 'من الموبايل'; sec.hidden = true;
+  sec.innerHTML = '<div class="rmt" id="rmBody">…</div>';
+  $('#wins').appendChild(sec); QuadDesk.make(sec, 'remote'); QuadDesk.wins.remote.w.style.width = '400px'; QuadDesk.wins.remote.w.style.height = '600px';
+  var b = dockBtn('rmBtn', 'موبايل', GLOBE); b.onclick = function () { sec.hidden = !sec.hidden; if (!sec.hidden) paint(); };
+  var timer = null;
+
+  function qrSvg(text) {
+    var q = qrcode(0, 'M'); q.addData(text); q.make();
+    return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  }
+  function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d; }
+  function paint() {
+    clearTimeout(timer);
+    api('/api/remote/status').then(function (s) {
+      var box = $('#rmBody'); box.replaceChildren();
+      if (!s.hasPassword) {
+        box.appendChild(el('<div>اختار كلمة سر للدخول من الموبايل (8 حروف على الأقل)</div><input id="rmPw" type="password" autocomplete="new-password" placeholder="كلمة السر"><button id="rmSet" class="primary" type="button">تفعيل</button><div id="rmErr" class="errors" hidden></div>'));
+        $('#rmSet').onclick = function () {
+          api('/api/remote/password', { password: $('#rmPw').value }).then(function (j) { if (j.errors) { $('#rmErr').hidden = false; $('#rmErr').textContent = j.errors[0]; } else paint(); });
+        };
+        return;
+      }
+      var h = '';
+      if (!s.enabled) h += '<div>الدخول من بره مقفول</div><button id="rmOn" class="primary" type="button">تفعيل</button>';
+      else if (s.url) h += '<div class="qr" id="rmQr"></div><div class="url">' + '</div><button id="rmCopy" type="button">نسخ الرابط</button><div class="note">امسح الكود بالموبايل، سجّل بكلمة السر، وبعدين من كروم اختار «تثبيت» عشان الأيقونة.</div>';
+      else h += '<div>' + (s.phase === 'error' ? 'تعذّر تشغيل النفق: ' + (s.error || '') : s.phase === 'downloading' ? 'بنحمّل أداة النفق (مرة واحدة)…' : 'جارٍ تشغيل الرابط…') + '</div>';
+      box.appendChild(el(h));
+      if (s.enabled && s.url) {
+        $('#rmQr').innerHTML = qrSvg(s.url); box.querySelector('.url').textContent = s.url;
+        $('#rmCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(s.url); this.textContent = 'اتنسخ ✓'; };
+        if (!s.stable) box.appendChild(el('<div class="note">الرابط ده بيتغيّر لما اللاب توب يتقفل. لرابط ثابت: أنشئ Cloudflare tunnel مجاني والصق التوكن والنطاق تحت.</div>'));
+      }
+      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
+        '<input id="rmHost" dir="ltr" placeholder="النطاق الثابت (اختياري)" value="' + (s.publicHost || '').replace(/[^a-z0-9.-]/g, '') + '"><input id="rmTok" dir="ltr" type="password" placeholder="Tunnel token (اختياري)"><button id="rmTun" type="button">حفظ الرابط الثابت</button>' +
+        '<button id="rmAll" type="button">اطرد كل الأجهزة</button><button id="rmOff" type="button" class="danger">' + (s.enabled ? 'قفل الدخول من بره' : 'تفعيل') + '</button><div id="rmMsg2" class="note" aria-live="polite"></div></div></details>');
+      box.appendChild(more);
+      var say = function (t) { $('#rmMsg2').textContent = t; };
+      if ($('#rmOn')) $('#rmOn').onclick = function () { api('/api/remote/config', { enabled: true }).then(paint); };
+      $('#rmChg').onclick = function () { api('/api/remote/password', { current: $('#rmCur').value, password: $('#rmNew').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتغيّرت ✓'); }); };
+      $('#rmTun').onclick = function () { api('/api/remote/config', { publicHost: $('#rmHost').value, tunnelToken: $('#rmTok').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتحفظ ✓'); paint(); }); };
+      $('#rmAll').onclick = function () { api('/api/remote/logout-all', {}).then(function () { say('تم ✓'); }); };
+      $('#rmOff').onclick = function () { api('/api/remote/config', { enabled: !s.enabled }).then(paint); };
+      if (s.enabled && !s.url) timer = setTimeout(function () { if (!sec.hidden) paint(); }, 2500);
+    });
+  }
+})();
