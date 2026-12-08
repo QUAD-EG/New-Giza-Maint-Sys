@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const zlib = require('zlib');
+const NEEDS_LOGIN = 'محتاج تسجيل دخول GitHub';
 const REPO = 'AmrAdel181922/QUAD';
 const HOSTS = ['api.github.com', 'codeload.github.com', 'github.com'];
 const SKIP = [/^projects\//, /^office\/data\//, /^office\/node-runtime\//, /^company\/pricing\.json$/, /^\.git\//, /^\.gitignore$/];
@@ -24,8 +25,8 @@ function get(host, p, token, hops = 0) {
       }
       if (r.statusCode !== 200) {
         r.resume();
-        const hint = (r.statusCode === 404 || r.statusCode === 401) ? ' (الـ repo خاص أو التوكن غلط: ضيف GitHub token للقراءة بس)' : r.statusCode === 403 ? ' (حد GitHub أو التوكن غلط)' : '';
-        return reject(new Error('HTTP ' + r.statusCode + hint));
+        const e = new Error('HTTP ' + r.statusCode + (r.statusCode === 403 ? ' (حد GitHub)' : '')); e.status = r.statusCode;
+        return reject(e);
       }
       const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => resolve(Buffer.concat(c)));
     });
@@ -49,13 +50,19 @@ function unzip(buf) {
   return out;
 }
 
-function createUpdater({ ROOT, iso, getFn = get, token = () => '' }) {
+function createUpdater({ ROOT, iso, getFn = get, tokens = async () => [] }) {
   const st = { running: false, last: null };
   const root = path.resolve(ROOT);
   async function run() {
     if (st.running) return st; st.running = true; st.last = { at: iso(), ok: null, msg: 'شغّال…' };
     try {
-      const entries = unzip(await getFn('api.github.com', `/repos/${REPO}/zipball/main`, token()));
+      let buf = null, lastErr = null;
+      for (const t of [''].concat(await tokens())) { // public first (no token), then each credential found on the PC
+        try { buf = await getFn('api.github.com', `/repos/${REPO}/zipball/main`, t); break; } catch (e) { lastErr = e; if (![401, 403, 404].includes(e.status)) break; }
+      }
+      const auth = [401, 403, 404].includes(lastErr && lastErr.status);
+      if (!buf) { st.running = false; st.last = { at: iso(), ok: false, needsLogin: auth, msg: auth ? NEEDS_LOGIN : 'التحديث فشل: ' + lastErr.message }; return st; }
+      const entries = unzip(buf);
       let changed = 0, removed = 0; const locked = [];
       for (const en of entries) {
         const rel = en.name.split('/').slice(1).join('/');

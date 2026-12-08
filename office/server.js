@@ -490,7 +490,9 @@ async function routine(kind, month) {
 }
 const TOKEN_FILE = path.join(ROOT, 'office', 'data', 'github-token');
 const readToken = () => { try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return process.env.QUAD_GITHUB_TOKEN || ''; } };
-const updater = require('./updater.js').createUpdater({ ROOT, iso, token: readToken });
+const ghauth = require('./ghauth.js');
+const ghLogin = ghauth.createDeviceLogin({ save: (t) => { fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true }); fs.writeFileSync(TOKEN_FILE, t, { mode: 0o600 }); } });
+const updater = require('./updater.js').createUpdater({ ROOT, iso, tokens: async () => { const a = readToken(); return a ? [a, ...(await ghauth.machineTokens())] : ghauth.machineTokens(); } });
 const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
 manager.wire({ pipeline, skills });
 const { parseDecision } = require('./pipeline.js');
@@ -641,6 +643,7 @@ function handle(req, res) {
     if (urlPath === '/api/routine') return send(res, 200, { running: routineBusy.v });
     if (urlPath === '/api/shell/status') return send(res, 200, gitshell.status());
     if (urlPath === '/api/update') return send(res, 200, updater.status());
+    if (urlPath === '/api/update/signin') return send(res, 200, ghLogin.status());
     if (urlPath === '/api/skills') return send(res, 200, skills.list());
     if (urlPath === '/api/agents') return send(res, 200, agents());
     if (urlPath === '/api/projects') return send(res, 200, projects());
@@ -757,14 +760,7 @@ function handle(req, res) {
 
   if (method === 'POST' && urlPath === '/api/shell/retry') { gitshell.retry(); return send(res, 202, gitshell.status()); }
   if (method === 'POST' && urlPath.startsWith('/api/update') && remote.isRemote(req)) return send(res, 403, { errors: ['local only'] });
-  if (method === 'POST' && urlPath === '/api/update/token') {
-    return readBody(req, res, (d) => {
-      const t = isObj(d) && typeof d.token === 'string' ? d.token.trim() : '';
-      if (!/^[A-Za-z0-9_\-]{20,255}$/.test(t)) return send(res, 400, { errors: ['token غير صالح'] });
-      fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true }); fs.writeFileSync(TOKEN_FILE, t, { mode: 0o600 });
-      send(res, 200, { ok: true });
-    });
-  }
+  if (method === 'POST' && urlPath === '/api/update/signin') return ghLogin.start().then((x) => send(res, 200, x));
   if (method === 'POST' && urlPath === '/api/update') { updater.run(); return send(res, 202, updater.status()); }
   if (method === 'POST' && urlPath === '/api/projects/new') {
     return readBody(req, res, (data) => {
