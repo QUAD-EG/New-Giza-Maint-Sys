@@ -8,7 +8,8 @@ const path = require('path');
 const http = require('http');
 const { spawn, spawnSync } = require('child_process');
 
-const PORT = /^\d{2,5}$/.test(process.env.PORT || '') ? Number(process.env.PORT) : 8765;
+const PORT_ENV = /^\d{1,5}$/.test(process.env.PORT || '') ? Number(process.env.PORT) : 8765;
+const PORT = PORT_ENV >= 1 && PORT_ENV <= 65535 ? PORT_ENV : 8765;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const PROBE_URL = `${BASE_URL}/api/agents`;
 const PROJECT_DIR = path.join(__dirname, '..');
@@ -200,6 +201,14 @@ function getJson(url, timeoutMs) {
 }
 
 // Stop whatever process is listening on our port (an older office server that did not stop with its tab).
+// Only kill a listener that is a node process running this office's server.js (command line check via PowerShell/CIM).
+function isOurServer(pid) {
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`],
+    { encoding: 'utf8', windowsHide: true });
+  const cmd = String(r.stdout || '').toLowerCase();
+  return cmd.includes('node') && cmd.includes('server.js') && cmd.includes(path.join(__dirname).toLowerCase());
+}
+
 async function freePort() {
   const out = spawnSync('netstat', ['-ano', '-p', 'tcp'], { encoding: 'utf8', windowsHide: true }).stdout || '';
   const pids = new Set();
@@ -209,6 +218,8 @@ async function freePort() {
     if (cols.length >= 5 && cols[1].endsWith(`:${PORT}`)) pids.add(cols[cols.length - 1]);
   }
   for (const pid of pids) {
+    if (!/^\d+$/.test(pid) || Number(pid) <= 4 || Number(pid) === process.pid) continue;
+    if (!isOurServer(pid)) { log(`pid=${pid} on port ${PORT} is not a QUAD office server; leaving it alone`); continue; }
     log(`stopping old server pid=${pid} on port ${PORT}`);
     spawnSync('taskkill', ['/PID', pid, '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
   }
@@ -276,7 +287,7 @@ async function main() {
 process.on('SIGINT', () => { shutdown(0); });
 process.on('SIGTERM', () => { shutdown(0); });
 process.on('exit', () => {
-  if (server && !serverExited) {
+  if (server && server.pid && !serverExited) {
     spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
   }
 });

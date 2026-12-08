@@ -577,8 +577,20 @@ function readBody(req, res, cb) {
   if (n < 0 || n > MAX_BODY) return send(res, 413, { errors: ['body too large (max 1 MB)'] }, undefined, { Connection: 'close' });
   const chunks = [];
   let got = 0;
-  req.on('data', (c) => { got += c.length; if (got <= MAX_BODY) chunks.push(c); });
+  let aborted = false;
+  req.on('data', (c) => {
+    if (aborted) return;
+    got += c.length;
+    if (got > MAX_BODY || got > n) {
+      aborted = true; chunks.length = 0;
+      send(res, 413, { errors: ['body too large (max 1 MB)'] }, undefined, { Connection: 'close' });
+      req.destroy();
+      return;
+    }
+    chunks.push(c);
+  });
   req.on('end', () => {
+    if (aborted) return;
     let data;
     try {
       data = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Buffer.concat(chunks)));
