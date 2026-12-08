@@ -43,8 +43,9 @@ function init() {
   inited = true;
   try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
   if (!renderer) { failed = true; showState('المتصفح أو الجهاز ده مش بيدعم WebGL، فمش هينفع نعرض المكتب 3D.'); return; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, LIGHT.pixelRatioCap));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const phone = matchMedia('(max-width:760px)').matches;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, phone ? 1 : LIGHT.pixelRatioCap));
+  renderer.shadowMap.enabled = !phone; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = LIGHT.exposure; renderer.outputColorSpace = THREE.SRGBColorSpace;
   wrap.prepend(renderer.domElement);
   scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfd8e3);

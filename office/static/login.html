@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f1420">
+<title>QUAD</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#27305a,#0f1420);font:17px system-ui,sans-serif;color:#fff}
+form{width:min(340px,90vw);display:grid;gap:14px;text-align:center}img{width:84px;height:84px;margin:0 auto;border-radius:20px}
+input,button{font:inherit;padding:14px;border-radius:14px;border:1px solid #ffffff33;background:#ffffff14;color:#fff;width:100%}
+button{background:#6366f1;border-color:#6366f1;font-weight:600}#m{min-height:22px;color:#fca5a5}</style></head>
+<body><form id="f"><img src="/icon-192.png" alt="QUAD"><h2 style="margin:0">QUAD</h2>
+<input id="p" type="password" autocomplete="current-password" placeholder="كلمة السر" required autofocus><button type="submit">دخول</button><div id="m" role="alert"></div></form>
+<script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){});
+document.getElementById('f').onsubmit=function(e){e.preventDefault();var m=document.getElementById('m');m.textContent='';
+fetch('/api/remote/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})})
+.then(function(r){return r.json().then(function(j){return[r.status,j]})}).then(function(a){if(a[0]===200)location.replace('/');else if(a[0]===429)m.textContent='محاولات كتير، استنى '+a[1].wait+' ثانية';else m.textContent='كلمة السر غلط'}).catch(function(){m.textContent='مفيش اتصال'})};
+</script></body></html>

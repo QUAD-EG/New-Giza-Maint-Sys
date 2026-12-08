@@ -19,7 +19,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8',
+  '.jpeg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
 const AGENT_IDS = ['intake', 'finance', 'orchestrator', 'requirements', 'uiux', 'architecture', 'database',
   'backend', 'frontend', 'review', 'qa', 'devops', 'sales', 'account-manager', 'monitoring'];
@@ -298,6 +298,7 @@ function childEnv() {
   return env;
 }
 
+const remote = require('./remote')({ dataDir: DATA, port: 0, log: logClaude });
 const auth = require('./auth')({ findClaude, childEnv, dataDir: DATA, log: logClaude });
 
 async function replyFor(ch) {
@@ -518,15 +519,38 @@ function readBody(req, res, cb) {
 function handle(req, res) {
   // Local-only guard: block DNS rebinding (Host) and cross-site requests (Origin, Content-Type).
   const port = req.socket.localPort;
+  const qi0 = req.url.indexOf('?');
+  const isRemoteReq = remote.isRemote(req);
+  if (isRemoteReq) {
+    if (remote.gate(req, res, qi0 < 0 ? req.url : req.url.slice(0, qi0), send)) return;
+    if (!(req.method === 'GET' || req.method === 'HEAD' || /^application\/json\b/i.test(String(req.headers['content-type'] || '')))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
+  }
   const okHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-  if (!okHosts.includes(String(req.headers.host || '').toLowerCase())) return send(res, 403, { errors: ['bad host'] });
+  if (!isRemoteReq && !okHosts.includes(String(req.headers.host || '').toLowerCase())) return send(res, 403, { errors: ['bad host'] });
   const origin = req.headers.origin;
-  if (origin && !okHosts.map((h) => `http://${h}`).includes(String(origin).toLowerCase())) return send(res, 403, { errors: ['bad origin'] });
+  if (!isRemoteReq && origin && !okHosts.map((h) => `http://${h}`).includes(String(origin).toLowerCase())) return send(res, 403, { errors: ['bad origin'] });
   if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return send(res, 415, { errors: ['Content-Type must be application/json'] });
   const qi = req.url.indexOf('?');
   const urlPath = qi < 0 ? req.url : req.url.slice(0, qi);
   const query = qi < 0 ? '' : req.url.slice(qi + 1);
   const method = req.method;
+
+  if (urlPath.startsWith('/api/remote/')) {
+    const local = !isRemoteReq;
+    if (method === 'GET' && urlPath === '/api/remote/status' && local) return send(res, 200, remote.status());
+    if (method === 'GET' && urlPath === '/api/remote/me') return send(res, 200, { ok: true });
+    if (method === 'POST' && urlPath === '/api/remote/logout') { remote.logout(req); return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': remote.clearCookie }); }
+    if (method === 'POST' && urlPath === '/api/remote/login') return readBody(req, res, (d) => remote.login(req, res, d, send));
+    if (!local) return send(res, 403, { errors: ['local only'] });
+    if (method === 'POST' && urlPath === '/api/remote/password') return readBody(req, res, (d) => {
+      if (remote.hasPassword() && !remote.checkPassword(d && d.current)) return send(res, 403, { errors: ['كلمة السر الحالية غلط'] });
+      if (!remote.setPassword(d && d.password)) return send(res, 400, { errors: ['كلمة السر لازم 8 حروف على الأقل'] });
+      remote.startTunnel(); send(res, 200, remote.status());
+    });
+    if (method === 'POST' && urlPath === '/api/remote/config') return readBody(req, res, (d) => (isObj(d) && remote.configure(d) ? send(res, 200, remote.status()) : send(res, 400, { errors: ['بيانات غلط'] })));
+    if (method === 'POST' && urlPath === '/api/remote/logout-all') { remote.logoutAll(); return send(res, 200, { ok: true }); }
+    return send(res, 404, { errors: ['not found'] });
+  }
 
   if (method === 'GET') {
     if (urlPath === '/api/pricing') {
@@ -727,8 +751,9 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'delete-2026-12-08-2'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-1'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
+remote.setPort(port);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
 }).listen(port, '127.0.0.1', () => { console.log(`Serving on http://127.0.0.1:${port}`); setTimeout(() => { try { pipeline.resumeAll(); } catch (e) { logClaude('resumeAll: ' + e.message); } }, 1500); });
@@ -737,7 +762,7 @@ http.createServer((req, res) => {
 // for 20 s (tab or window closed), the server exits. Opening the office starts it again.
 let lastPing = Date.now(), pinged = false;
 setInterval(() => {
-  if (pinged && Date.now() - lastPing > 20000 && !pipeline.anyRunning()) {
+  if (pinged && Date.now() - lastPing > 20000 && !pipeline.anyRunning() && !remote.active()) {
     console.log('office tab closed; stopping server');
     process.exit(0);
   }
