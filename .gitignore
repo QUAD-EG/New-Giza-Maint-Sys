@@ -3,3 +3,4 @@ node-runtime/
 .env.*
 *.log
 node_modules/
+projects/
