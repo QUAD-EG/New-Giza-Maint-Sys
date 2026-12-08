@@ -10,6 +10,7 @@ jobs:
   test:
     name: test (${{ matrix.os }}, node 22)
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -22,4 +23,4 @@ jobs:
       - name: Static syntax check
         run: node office/check-syntax.js
       - name: Unit tests
-        run: node --test office/test/*.test.js
+        run: node --test --test-timeout=90000 office/test/*.test.js
