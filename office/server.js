@@ -260,7 +260,7 @@ function statusOf(n, d, s, pa) {
   if (state === 'waiting_approval' || state === 'needs_approval') return { kind: 'waiting', reason_ar: (pa && (pa.reason || pa.summary_ar)) || 'مستني موافقتك' };
   if (state === 'failed') return { kind: 'failed', reason_ar: failReason(d, s.stages) };
   if (state === 'running') {
-    if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: 'الموظفين شغّالين دلوقتي' };
+    if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: s.repairing ? `بيتصلّح بواسطة مسؤول المراقبة والتحسين (${s.repairing.stage}، محاولة ${s.repairing.attempt}/${s.repairing.max})` : 'الموظفين شغّالين دلوقتي' };
     return { kind: 'stopped', reason_ar: 'الشغل وقف في النص (غالبًا المكتب اتقفل). دوس كمّل' };
   }
   return { kind: 'queued', reason_ar: 'دوس ابدأ لما تحب' };
@@ -393,15 +393,15 @@ function queueReply(ch) {
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
 // Build runs may write files inside the project folder passed as cwd; only code/test employees get Bash (never PowerShell).
-function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false } = {}) {
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false, web = false } = {}) {
   return new Promise((resolve) => {
     const bin = findClaude();
     if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
     if (shell && gitshell.status().needed && !gitshell.bashPath()) {
-      return Promise.resolve(gitshell.ensure()).then(() => (gitshell.bashPath() ? resolve(runOnce(prompt, { tools, timeoutMs, write, cwd, maxTurns, json, shell })) : resolve({ ok: false, err: 'Git Bash مش جاهز: ' + (gitshell.status().error || 'بيتجهّز') })));
+      return Promise.resolve(gitshell.ensure()).then(() => (gitshell.bashPath() ? resolve(runOnce(prompt, { tools, timeoutMs, write, cwd, maxTurns, json, shell, web })) : resolve({ ok: false, err: 'Git Bash مش جاهز: ' + (gitshell.status().error || 'بيتجهّز') })));
     }
     const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh'].map((c) => `Bash(${c}:*)`).join(',');
-    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') : tools;
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
     const denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',

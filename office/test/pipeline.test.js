@@ -18,6 +18,7 @@ const iso = () => new Date(Date.UTC(2026, 11, 8, 10, 0, clock++)).toISOString();
 function fakeAgent(script, calls) {
   return async (prompt, o) => {
     const pm = /المشروع: (P-\d+)/.exec(prompt);
+    if (/REPAIR MODE/.test(prompt)) { calls.push({ key: 'repair', web: o.web, cwd: o.cwd }); const f = /write (\S+\.json) as/.exec(prompt)[1]; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ diagnosis: 'd', fix_applied: 'f', fixed: true })); return { ok: true, tokens: 50 }; }
     const name = /المخرج المطلوب: \S*[\\/]([\w-]+)[\\/] \+ stage\.json/.exec(prompt)[1];
     const mode = (/الوضع: (\w+)/.exec(prompt) || [])[1] || null;
     const key = mode && name === 'finance' ? 'finance:' + mode : name;
@@ -96,12 +97,17 @@ test('an employee asking for approval opens a gate; reject stops, edit reruns th
   assert.strictEqual(t.pl.approve('P-001', 'approve', '', 'test').ok, false); // nothing waiting any more
 });
 
-test('a stage that fails is retried once, then the project stops', async () => {
+test('a failed stage goes to monitoring for repair (max 2), then the project stops', async () => {
   const t = setup({ intake: { throw: 'boom' } });
   t.pl.start('P-001'); await t.idle();
-  assert.strictEqual(t.calls.filter((c) => c.key === 'intake').length, 2);
+  assert.strictEqual(t.calls.filter((c) => c.key === 'intake').length, 3);
+  assert.strictEqual(t.calls.filter((c) => c.key === 'repair').length, 2);
+  assert.ok(t.calls.filter((c) => c.key === 'repair').every((c) => c.web === true));
+  assert.ok(t.team.some((m) => m.includes('بيتصلّح بواسطة مسؤول المراقبة')));
+  assert.ok(t.chats.monitoring && t.chats.monitoring.length === 2);
   assert.strictEqual(t.st().state, 'failed');
-  assert.strictEqual(t.st().stages[0].retries, 1);
+  assert.strictEqual(t.st().repairing, null);
+  assert.strictEqual(t.st().stages[0].retries, 2);
   // restart continues from the failed stage
   assert.ok(t.pl.start('P-001').ok);
 });
@@ -196,4 +202,20 @@ test('manager: create_project starts the pipeline, install_skill goes through th
   assert.ok(k.includes('اتثبّت'));
   assert.ok(team.some((x) => x.includes('اتثبّت')));
   assert.ok(!(await mgr.execAction({ type: 'approve_gate', id: 'P-001' })).startsWith('✔')); // the manager has no approve action
+});
+
+test('a repair that works lets the retried stage finish', async () => {
+  const t = setup({ intake: (n) => (n === 1 ? { throw: 'boom' } : { status: 'done' }) });
+  t.pl.start('P-001'); await t.idle();
+  assert.strictEqual(t.calls.filter((c) => c.key === 'repair').length, 1);
+  assert.strictEqual(t.st().stages[0].status, 'done');
+  assert.ok(/repairs/.test(t.calls.find((c) => c.key === 'intake' && c.note)?.note || ''));
+});
+
+test('stale repairing flag (office closed mid-repair) is cleared on restart', async () => {
+  const t = setup({});
+  const s = t.st(); s.state = 'running'; s.repairing = { stage: 'intake', by: 'monitoring', attempt: 1, max: 2 };
+  fs.writeFileSync(path.join(t.root, 'projects', 'P-001', 'status.json'), JSON.stringify(s));
+  t.pl.start('P-001'); await t.idle();
+  assert.ok(!t.st().repairing);
 });
