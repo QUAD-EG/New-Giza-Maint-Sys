@@ -62,9 +62,9 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   function fail(ip) {
     const now = Date.now(); const f = fails.get(ip) || { n: 0, until: 0 };
     f.n++; if (f.n >= 5) f.until = now + Math.min(3600000, 30000 * 2 ** (f.n - 5));
-    fails.set(ip, f);
+    fails.delete(ip); fails.set(ip, f); // re-insert: Map order = least recently failed first
     if (now - globalFails.at > 600000) globalFails = { n: 0, at: now }; globalFails.n++;
-    if (fails.size > 500) fails.clear();
+    while (fails.size > 500) fails.delete(fails.keys().next().value); // evict oldest only, never clear (would reset lockouts)
   }
 
   // ---- sessions ----
@@ -95,7 +95,9 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   function remoteHostOk(req) {
     const h = String(req.headers.host || '').toLowerCase().split(':')[0];
     if (!h) return false;
-    return h.endsWith('.trycloudflare.com') || h.endsWith('.ts.net') || (cfg.publicHost && h === String(cfg.publicHost).toLowerCase());
+    const pub = cfg.publicHost ? String(cfg.publicHost).toLowerCase() : '';
+    if (pub && mode() === 'tunnel' && cfg.tunnelToken) return h === pub; // named tunnel: only the configured host
+    return h.endsWith('.trycloudflare.com') || h.endsWith('.ts.net') || (Boolean(pub) && h === pub);
   }
   const clientIp = (req) => {
     // Header trust depends on the path in: Cloudflare sets cf-connecting-ip; Tailscale serve does not, so there the client-controlled header is ignored.
@@ -114,9 +116,23 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
     for (const d of String(process.env.PATH || '').split(path.delimiter)) { const p = path.join(d, exeName); try { if (d && fs.statSync(p).isFile()) return p; } catch { /* next */ } }
     return null;
   }
+  const DL_HOSTS = /^(github\.com|api\.github\.com|([a-z0-9-]+\.)*githubusercontent\.com)$/;
+  const dlUrlOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && DL_HOSTS.test(x.hostname); } catch { return false; } };
+  const fileSha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  function getJson(url) {
+    return new Promise((resolve, reject) => {
+      if (!dlUrlOk(url)) return reject(new Error('blocked url'));
+      const rq = https.get(url, { headers: { 'User-Agent': 'quad-office', Accept: 'application/vnd.github+json' } }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); return reject(new Error('HTTP ' + res.statusCode)); }
+        const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { try { resolve(JSON.parse(Buffer.concat(c).toString())); } catch (e) { reject(e); } });
+      });
+      rq.setTimeout(30000, () => rq.destroy(new Error('timeout'))); rq.on('error', reject);
+    });
+  }
   function download(url, dest, hops = 0) {
     return new Promise((resolve, reject) => {
       if (hops > 5) return reject(new Error('too many redirects'));
+      if (!dlUrlOk(url)) return reject(new Error('blocked download url'));
       https.get(url, { headers: { 'User-Agent': 'quad-office' } }, (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) { res.resume(); return resolve(download(new URL(res.headers.location, url).href, dest, hops + 1)); }
         if (res.statusCode !== 200) { res.resume(); return reject(new Error('download HTTP ' + res.statusCode)); }
@@ -133,7 +149,14 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
     const asset = process.platform === 'win32' ? `cloudflared-windows-${arch}.exe` : process.platform === 'darwin' ? `cloudflared-darwin-${arch}.tgz` : `cloudflared-linux-${arch}`;
     if (asset.endsWith('.tgz')) throw new Error('install cloudflared manually on macOS');
     tun.phase = 'downloading'; log('tunnel: downloading cloudflared');
-    await download(`https://github.com/cloudflare/cloudflared/releases/latest/download/${asset}`, binPath);
+    // Pin to the release's published SHA-256 digest (GitHub API); fail closed when none is published or it differs.
+    const rel = await getJson('https://api.github.com/repos/cloudflare/cloudflared/releases/latest');
+    const a = (rel.assets || []).find((x) => x.name === asset);
+    const want = a && /^sha256:([0-9a-f]{64})$/i.exec(a.digest || '');
+    if (!a || !want) throw new Error('cloudflared checksum not published; refusing to download');
+    await download(a.browser_download_url, binPath + '.dl');
+    if (fileSha(binPath + '.dl') !== want[1].toLowerCase()) { try { fs.rmSync(binPath + '.dl', { force: true }); } catch { /* ignore */ } throw new Error('cloudflared checksum mismatch'); }
+    fs.renameSync(binPath + '.dl', binPath);
     if (process.platform !== 'win32') fs.chmodSync(binPath, 0o755);
     return binPath;
   }
@@ -202,10 +225,10 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   function login(req, res, body, send) {
     const ip = clientIp(req), wait = limited(ip);
     if (wait) return send(res, 429, { errors: ['too many attempts'], wait }, undefined, { 'Retry-After': String(wait) });
-    if (checkPassword(body && body.password)) { fails.delete(ip); return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': setCookie(newSession()) }); }
+    if (checkPassword(body && body.password)) { fails.delete(ip); globalFails = { n: 0, at: 0 }; return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': setCookie(newSession()) }); }
     fail(ip); return send(res, 401, { errors: ['wrong password'] });
   }
 
   process.on('exit', () => { if (tun.proc) { try { tun.proc.kill(); } catch { /* gone */ } } });
-  return { ts, setPort(p) { port = p; ts.setPort(p); if (active()) setTimeout(() => startTunnel().catch(() => {}), 500); }, checkPassword, gate, login, isRemote, authed, logout, logoutAll, setPassword, status, configure, active, clearCookie, startTunnel, hasPassword };
+  return { ts, setPort(p) { port = p; ts.setPort(p); if (active()) setTimeout(() => startTunnel().catch(() => {}), 500); }, checkPassword, remoteHostOk, _fails: fails, _fail: fail, limited, gate, login, isRemote, authed, logout, logoutAll, setPassword, status, configure, active, clearCookie, startTunnel, hasPassword };
 };

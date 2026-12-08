@@ -16,8 +16,9 @@ function mk(over = {}) {
     platform: 'win32', env: { ProgramFiles: 'C:\\Program Files', PATH: '' }, pollMs: 0,
     exists: (p) => state.installed && p === EXE,
     download: async () => { calls.push('download'); },
-    spawn: (bin, args) => {
+    spawn: (bin, args, xenv) => {
       calls.push([bin, ...args].join(' '));
+      if (xenv) { args = args.concat(Object.values(xenv)); calls[calls.length - 1] += ' ' + Object.values(xenv).join(' '); }
       const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => {};
       if (/setup/.test(args.join(' '))) setImmediate(() => { state.installed = true; p.emit('exit', 0); });
       else setImmediate(() => p.stderr.emit('data', 'To authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n'));
@@ -45,7 +46,7 @@ test('full flow: missing -> install -> login URL -> serve -> url -> stop', async
   let s = await ts.status();
   assert.equal(s.installed, true); assert.equal(s.signedIn, false);
   assert.ok(calls.includes('download'));
-  assert.ok(calls.some((c) => /start "" \/wait .*tailscale-setup\.exe" \/quiet/.test(c)));
+  assert.ok(calls.some((c) => /start "" \/wait "%QUAD_TS_SETUP%" \/quiet/.test(c) && c.includes('tailscale-setup.exe')));
   assert.equal((await ts.serve()).ok, false); // not signed in yet
   ts.login(); await tick();
   s = await ts.status();

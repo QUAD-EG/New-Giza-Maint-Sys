@@ -11,9 +11,10 @@ function mk(over = {}) {
   const deps = {
     platform: 'win32', env: { ProgramFiles: 'C:\\Program Files', PROCESSOR_ARCHITECTURE: 'AMD64' },
     exists: (p) => files.has(p),
-    json: async () => { calls.push('json'); return { assets: [{ name: 'PortableGit-2.50.0-32-bit.7z.exe', browser_download_url: 'https://github.com/x/32.exe' }, { name: 'PortableGit-2.50.0-64-bit.7z.exe', browser_download_url: 'https://github.com/x/64.exe' }] }; },
+    json: async () => { calls.push('json'); return { assets: [{ name: 'PortableGit-2.50.0-32-bit.7z.exe', browser_download_url: 'https://github.com/x/32.exe' }, { name: 'PortableGit-2.50.0-64-bit.7z.exe', browser_download_url: 'https://github.com/x/64.exe', digest: over.noDigest ? undefined : 'sha256:' + 'a'.repeat(64) }] }; },
     download: async (u) => { calls.push('dl ' + u); },
     run: async (bin, args) => { calls.push('run ' + args.join(' ')); if (!over.failExtract) files.add(PB); return { code: 0, err: '' }; },
+    sha256: async () => over.sha || 'a'.repeat(64),
     rm: () => {},
     ...over.deps,
   };
@@ -49,4 +50,16 @@ test('concurrent ensure runs one install', async () => {
 });
 test('non-Windows needs nothing', async () => {
   const { gs } = mk({ deps: { platform: 'linux' } }); assert.strictEqual(gs.status().needed, false); assert.strictEqual(gs.bashPath(), null);
+});
+
+test('refuses install when the digest is missing or the SHA-256 differs', async () => {
+  const a = mk({ noDigest: true }); await a.gs.ensure();
+  assert.match(a.gs.status().error, /checksum not published/); assert.ok(!a.calls.some((c) => c.startsWith('dl')));
+  const b = mk({ sha: 'b'.repeat(64) }); await b.gs.ensure();
+  assert.match(b.gs.status().error, /checksum mismatch/); assert.ok(!b.calls.some((c) => c.startsWith('run')));
+});
+test('urlOk allows only https GitHub hosts', () => {
+  const { urlOk } = makeGs;
+  assert.ok(urlOk('https://github.com/a/b')); assert.ok(urlOk('https://release-assets.githubusercontent.com/x'));
+  assert.ok(!urlOk('http://github.com/a')); assert.ok(!urlOk('https://evil.com/a')); assert.ok(!urlOk('https://github.com.evil.com/a')); assert.ok(!urlOk('file:///etc/passwd'));
 });

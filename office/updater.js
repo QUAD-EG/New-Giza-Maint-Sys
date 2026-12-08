@@ -10,6 +10,8 @@ const zlib = require('zlib');
 const NEEDS_LOGIN = 'محتاج تسجيل دخول GitHub';
 const REPO = 'AmrAdel181922/QUAD';
 const HOSTS = ['api.github.com', 'codeload.github.com', 'github.com'];
+const MAX_ZIP = 200 * 1024 * 1024; // compressed download cap
+const LIM = { entries: 20000, entry: 100 * 1024 * 1024, total: 500 * 1024 * 1024, ratio: 200 };
 const SKIP = [/^projects\//, /^office\/data\//, /^office\/node-runtime\//, /^company\/pricing\.json$/, /^\.git\//, /^\.gitignore$/];
 const REMOVED = ['.claude/skills/company', '.claude/skills/daily', '.claude/skills/hire', '.claude/skills/meeting'];
 
@@ -28,24 +30,40 @@ function get(host, p, token, hops = 0) {
         const e = new Error('HTTP ' + r.statusCode + (r.statusCode === 403 ? ' (حد GitHub)' : '')); e.status = r.statusCode;
         return reject(e);
       }
-      const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => resolve(Buffer.concat(c)));
+      const c = []; let got = 0;
+      r.on('data', (d) => { got += d.length; if (got > MAX_ZIP) return r.destroy(new Error('download too large')); c.push(d); });
+      r.on('end', () => resolve(Buffer.concat(c))); r.on('error', reject); r.on('aborted', () => reject(new Error('aborted')));
     });
     req.setTimeout(120000, () => req.destroy(new Error('timeout'))); req.on('error', reject);
   });
 }
 
-// Minimal zip reader (central directory; stored + deflate).
-function unzip(buf) {
+// Minimal zip reader (central directory; stored + deflate) with zip-bomb / Zip64 limits.
+function unzip(buf, lim = LIM) {
   let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) throw new Error('zip غير صالح');
+  if (e >= 20 && buf.readUInt32LE(e - 20) === 0x07064b50) throw new Error('zip64 غير مدعوم');
   const n = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16); const out = [];
+  if (n === 0xffff || p === 0xffffffff) throw new Error('zip64 غير مدعوم');
+  if (n > lim.entries) throw new Error('zip فيه ملفات كتير');
+  let total = 0;
   for (let i = 0; i < n; i++) {
-    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('zip تالف');
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('zip تالف');
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), usize = buf.readUInt32LE(p + 24), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    if (csize === 0xffffffff || usize === 0xffffffff || off === 0xffffffff) throw new Error('zip64 غير مدعوم');
     const name = buf.toString('utf8', p + 46, p + 46 + nl); p += 46 + nl + xl + cl;
     if (name.endsWith('/')) continue;
-    const ds = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), raw = buf.subarray(ds, ds + csize);
-    out.push({ name, data: method === 0 ? raw : zlib.inflateRawSync(raw) });
+    if (usize > lim.entry || total + usize > lim.total) throw new Error('zip كبير زيادة');
+    if (csize > 0 && usize / csize > lim.ratio && usize > 1024 * 1024) throw new Error('zip نسبة الضغط مشبوهة');
+    if (method !== 0 && method !== 8) throw new Error('zip طريقة ضغط غير مدعومة');
+    if (off + 30 > buf.length || buf.readUInt32LE(off) !== 0x04034b50) throw new Error('zip تالف');
+    const ds = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
+    if (ds + csize > buf.length) throw new Error('zip تالف');
+    const raw = buf.subarray(ds, ds + csize);
+    const data = method === 0 ? raw : zlib.inflateRawSync(raw, { maxOutputLength: Math.max(usize, 1) });
+    if (data.length > lim.entry) throw new Error('zip كبير زيادة');
+    total += data.length; if (total > lim.total) throw new Error('zip كبير زيادة');
+    out.push({ name, data });
   }
   return out;
 }

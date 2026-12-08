@@ -614,7 +614,7 @@ function handle(req, res) {
     if (method === 'POST' && urlPath === '/api/remote/login') return readBody(req, res, (d) => remote.login(req, res, d, send));
     if (!local) return send(res, 403, { errors: ['local only'] });
     if (method === 'POST' && urlPath === '/api/remote/password') return readBody(req, res, (d) => {
-      if (remote.hasPassword() && d && d.current && !remote.checkPassword(d.current)) return send(res, 403, { errors: ['كلمة السر الحالية غلط'] });
+      if (remote.hasPassword() && !(d && typeof d.current === 'string' && d.current && remote.checkPassword(d.current))) return send(res, 403, { errors: ['كلمة السر الحالية غلط'] });
       if (!remote.setPassword(d && d.password)) return send(res, 400, { errors: ['كلمة السر لازم 8 حروف على الأقل'] });
       remote.startTunnel(); send(res, 200, remote.status());
     });
