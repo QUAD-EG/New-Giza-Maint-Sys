@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WEB_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
-const ACTION_TYPES = ['create_project', 'start_project', 'create_meeting', 'assign_task', 'set_task_status', 'post_team', 'end_meeting', 'install_skill', 'remove_skill'];
+const ACTION_TYPES = ['create_project', 'start_project', 'create_meeting', 'assign_task', 'set_task_status', 'post_team', 'end_meeting', 'add_constraints', 'install_skill', 'remove_skill'];
 const TASK_STATUS = ['open', 'doing', 'done'];
 // Same screening as the pipeline: forbidden work is refused before any project folder is created.
 const FORBIDDEN_RE = /forex|فوركس|trading|تداول|\bcfd\b|crypto|كريبتو|casino|كازينو|قمار|مراهن|betting|lottery|يانصيب|\briba\b|ربا|خمر|alcohol|pork|لحم خنزير|adult|إباحي/i;
@@ -34,6 +34,8 @@ function splitActions(raw) {
     return { body, actions: Array.isArray(a) ? a.slice(0, 10) : [], bad: !Array.isArray(a) };
   } catch { return { body, actions: [], bad: true }; }
 }
+
+const ACTIONS_HELP = 'End with ONE block: ```actions [{"type":"create_project","title":"..","request":"full brief","meeting":"<closed meeting id, optional: its minutes become binding constraints>"},{"type":"add_constraints","project":"P-001","meeting":"<meeting id>"},{"type":"start_project","id":"P-001"},{"type":"create_meeting","title":"..","attendees":["backend"]},{"type":"assign_task","owner":"backend","task":"..","project":"P-001","due":"2026-12-12"},{"type":"set_task_status","id":"..","status":"done"},{"type":"post_team","text":".."},{"type":"end_meeting","id":".."}] ``` Only whitelisted types, only listed ids, nothing forbidden (trading/forex, gambling, riba, alcohol, pork, adult). Never send/publish/spend/create accounts.';
 
 function createManager(deps) {
   const { DATA, PROJECTS, iso, runOnce, agentIds, agentInfo, chatRead, chatAppend, say, projectList } = deps;
@@ -71,29 +73,58 @@ function createManager(deps) {
     return { ok: true, meeting: m };
   }
 
+  // Who did the owner address in his last message? Matches an attendee id or Arabic title.
+  function addressed(m, text) {
+    const t = String(text || '').toLowerCase();
+    return m.attendees.filter((a) => {
+      const ti = titleOf(a).toLowerCase();
+      return new RegExp('(^|[^a-z0-9-])' + a.toLowerCase().replace(/[^a-z0-9-]/g, '') + '($|[^a-z0-9-])').test(t) || (ti && ti !== a.toLowerCase() && t.includes(ti)) ||
+        (ti.split(/\s+/).filter((w) => w.length > 3).some((w) => t.includes(w)));
+    });
+  }
+  const END_RE = /(خلص(نا)?|انهي|أنهي|إنهاء|انهاء|اقفل|أقفل|قفل|نهي).{0,15}(الاجتماع|الميتنج|الاجتماعات)|(الاجتماع|الميتنج).{0,15}(خلص|انتهى|انتهي|اتقفل)|end the meeting|end meeting/i;
+  const NEG_RE = /(متقفل|مت?نهي|ماتقفل|متخلص|مش عاوز|مش عايز|لا تنه|don'?t|do not|not yet|لسه)/i;
+  const isEndWords = (t) => END_RE.test(String(t || '')) && !NEG_RE.test(String(t || ''));
+
   async function replyMeeting(id) {
     const m = readMeeting(id);
     if (!m) return 'الاجتماع مش موجود';
     if (m.status !== 'open') return null;
+    const log = chatRead(chName(id));
+    const last = [...log].reverse().find((x) => x.from === 'owner');
+    if (last && isEndWords(last.text)) {
+      const r = await endMeeting(id);
+      chatAppend(chName(id), 'system', r.ok ? '✔ الاجتماع اتقفل والمحضر اتكتب' : '✖ ' + r.err);
+      return r.ok ? null : r.err;
+    }
+    const who = last ? addressed(m, last.text) : [];
     const people = m.attendees.map((a) => `${a}: ${titleOf(a)}`).join('\n');
+    const rule = who.length
+      ? `The owner addressed ONLY: ${who.join(', ')}. Only these ids may reply. Nobody else speaks.`
+      : 'The owner addressed the group. Only the 1-3 people most relevant to his message reply, briefly; the rest stay silent. Never more than 3 replies.';
     const prompt = [
       'MEETING MODE. You write the next replies in a group chat in the QUAD office.',
       'Participants: the owner (Amr, from "owner") and these employees (use the id as "from"):',
       people, '',
-      'Each employee who has something useful to add answers in character, in Egyptian Arabic, 1-3 short sentences, grounded in the chat. Employees may stay silent. Use only the listed ids.',
+      rule, 'Each replying employee answers in character, in Egyptian Arabic, 1-3 short sentences, grounded in the chat. Use only the listed ids.',
       'You may check the web (WebSearch/WebFetch) when a fact is needed. Do not write files, do not send or publish anything, do not approve money.',
-      'Reply ONLY with JSON: {"replies":[{"from":"<id>","text":"..."}]}', '',
-      'Chat so far:', logLines(chName(id)), '', 'Replies:',
+      'If the owner orders internal work (create a project, assign a task, post to team, add the meeting minutes as constraints to a project...), add it in "actions" with the same action types as the manager chat. ' + ACTIONS_HELP.replace(/End with ONE block: ```actions /, 'Put them as a JSON array in "actions": ').replace(/ ``` Only/, ' Only'),
+      'Reply ONLY with JSON: {"replies":[{"from":"<id>","text":"..."}],"actions":[]}', '',
+      ctxLine(), 'Chat so far:', logLines(chName(id)), '', 'Replies:',
     ].join('\n');
     const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 8 });
     if (!r.ok) return r.err;
     const o = parseJsonObj(r.text);
-    if (!o || !Array.isArray(o.replies)) return 'رد الاجتماع ما اتقراش';
-    for (const x of o.replies.slice(0, 10)) {
-      if (!x || typeof x !== 'object') continue;
+    if (!o || (!Array.isArray(o.replies) && !Array.isArray(o.actions))) return 'رد الاجتماع ما اتقراش';
+    let n = 0;
+    for (const x of (Array.isArray(o.replies) ? o.replies : [])) {
+      if (!x || typeof x !== 'object' || n >= 3) continue;
       const t = txt(x.text, 1000);
-      if (m.attendees.includes(x.from) && t) chatAppend(chName(id), x.from, t);
+      if (!m.attendees.includes(x.from) || !t) continue;
+      if (who.length && !who.includes(x.from)) continue; // only the addressed people may speak
+      chatAppend(chName(id), x.from, t); n++;
     }
+    for (const a of (Array.isArray(o.actions) ? o.actions.slice(0, 10) : [])) chatAppend(chName(id), 'system', await execAction(a, chName(id)));
     return null;
   }
 
@@ -139,18 +170,45 @@ function createManager(deps) {
     for (const n of names) { const m = /^P-(\d+)$/.exec(n); if (m) max = Math.max(max, parseInt(m[1], 10)); }
     return 'P-' + String(max + 1).padStart(3, '0');
   }
-  function createProject(request, title) {
-    const req = txt(request, 2000);
+  function createProject(request, title, meetingId) {
+    let req = txt(request, 2000);
     if (req.length < 3) return { ok: false, err: 'طلب المشروع قصير' };
+    const mm = meetingId ? readMeeting(String(meetingId)) : null;
+    if (meetingId && !(mm && mm.minutes)) return { ok: false, err: 'الاجتماع مش موجود أو لسه ماخلصش، مفيش محضر' };
+    if (mm && mm.minutes) req += '\n\nقيود من اجتماع (إلزامية):\n' + minutesText(mm);
     if (FORBIDDEN_RE.test(req)) return { ok: false, err: 'الطلب ده من الشغل الممنوع عندنا، فمتسجلش' };
     const id = nextProjectId();
     const dir = path.join(PROJECTS, id);
     const at = iso();
     fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'input', 'request.txt'), req + '\n');
+    if (mm && mm.minutes) fs.writeFileSync(path.join(dir, 'input', 'constraints.md'), minutesText(mm) + '\n');
     fs.writeFileSync(path.join(dir, 'log.md'), `# ${id}${txt(title, 120) ? ' - ' + txt(title, 120) : ''}\n\nmode: live\n\n${at} | manager | queued | اتسجل من شات المدير\n`);
     fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ project_id: id, created_at: at, mode: 'live', current_stage: null, state: 'queued', stages: [], pending_approval: null }, null, 2) + '\n');
     return { ok: true, id };
+  }
+
+  // Minutes of a closed meeting -> constraints a project must follow (input/constraints.md + the request text).
+  function minutesText(m) {
+    const mn = m && m.minutes; if (!mn) return '';
+    const L = [`محضر اجتماع "${m.title}" (${m.at || ''}):`, mn.summary || ''];
+    if (mn.decisions && mn.decisions.length) L.push('القرارات:', ...mn.decisions.map((d) => '- ' + d));
+    if (mn.tasks && mn.tasks.length) L.push('المهام:', ...mn.tasks.map((t) => `- ${t.owner}: ${t.task}${t.due ? ' (لحد ' + t.due + ')' : ''}`));
+    return L.join('\n');
+  }
+  function addConstraints(project, meetingId) {
+    if (!/^P-\d+$/.test(project || '')) return { ok: false, err: 'رقم المشروع غلط' };
+    const m = readMeeting(meetingId);
+    if (!m) return { ok: false, err: 'الاجتماع مش موجود' };
+    if (!m.minutes) return { ok: false, err: 'الاجتماع لسه ماخلصش، مفيش محضر' };
+    const dir = path.join(PROJECTS, project);
+    if (!fs.existsSync(path.join(dir, 'status.json'))) return { ok: false, err: 'المشروع مش موجود' };
+    const block = minutesText(m);
+    if (FORBIDDEN_RE.test(block)) return { ok: false, err: 'المحضر فيه شغل ممنوع عندنا، فمتضافش' };
+    fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
+    fs.appendFileSync(path.join(dir, 'input', 'constraints.md'), `\n## ${meetingId}\n${block}\n`);
+    fs.appendFileSync(path.join(dir, 'input', 'request.txt'), `\nقيود من اجتماع (إلزامية):\n${block}\n`);
+    return { ok: true };
   }
 
   // ---- manager tasks ----
@@ -184,9 +242,10 @@ function createManager(deps) {
   }
 
   // ---- manager chat ----
-  function managerPrompt(ids, ctx) {
+  function managerPrompt(ids, ctx, ch, persona) {
     return [
-      'MANAGER CHAT. You are the manager of QUAD, talking with the owner Amr in the manager chat.',
+      persona ? `EMPLOYEE CHAT. You are ${persona.id} (${persona.title}) of QUAD, chatting with the owner Amr in your own chat. ${persona.body || ''}\nWhat Amr orders you, you do: inside your role execute it; anything else you hand to the manager by emitting the same action yourself (the server runs it for the company).`
+        : `MANAGER CHAT. You are the manager of QUAD, talking with the owner Amr in channel "${ch}". The manager is the core: he takes any order from Amr from any chat in the company and executes it.`,
       'Reply in Egyptian Arabic, short (1-5 sentences). Understand what he asks and do it inside the company: create a project from what you discussed, open a meeting, assign or follow up tasks, post to the team, close a meeting with minutes.',
       'You may research on the web with WebSearch/WebFetch when it helps. You may NOT send or publish anything, post on social media, spend money, or create accounts: for those say you need his explicit go-ahead in words.',
       'Refuse and say why any forbidden work (trading or forex, gambling, riba, alcohol, pork, adult content, anything against Islam).',
@@ -202,22 +261,29 @@ function createManager(deps) {
       ' {"type":"assign_task","owner":"backend","task":"...","project":"P-001","due":"2026-12-12"},',
       ' {"type":"set_task_status","id":"<task id>","status":"done"},',
       ' {"type":"post_team","text":"..."},',
-      ' {"type":"end_meeting","id":"<meeting id>"}]',
+      ' {"type":"end_meeting","id":"<meeting id>"},',
+      ' {"type":"add_constraints","project":"P-001","meeting":"<closed meeting id>"}]',
+      'When Amr asks to merge a meeting\'s minutes into a project: use add_constraints for an existing project, or create_project with "meeting" set so the minutes travel with the new project as binding constraints.',
       '```',
       'Allowed employee ids: ' + ids.join(', ') + '. Use only ids and projects listed below; do not invent ids.', '',
-      ctx, '', 'Chat so far:', logLines('manager'), '', 'Manager reply:',
+      ctx, '', 'Chat so far:', logLines(ch), '', 'Manager reply:',
     ].join('\n');
   }
 
-  async function execAction(a) {
+  async function execAction(a, ch) {
     if (!a || typeof a !== 'object' || !ACTION_TYPES.includes(a.type)) return '✖ أمر مش معروف';
+    if ((a.type === 'install_skill' || a.type === 'remove_skill') && ch && ch !== 'manager') return '✖ الـ skills بتتدار من شات المدير بس';
     try {
       if (a.type === 'create_project') {
-        const r = createProject(a.request, a.title);
+        const r = createProject(a.request, a.title, a.meeting);
         if (!r.ok) return '✖ ' + r.err;
         const p = pipeline(), st = p ? p.start(r.id) : { ok: false, err: 'التشغيل مش متوصّل' };
         return st.ok ? `✔ اتسجل مشروع ${r.id} وبدأ يشتغل. هتلاقي التقدم في شات الفريق، والموافقات في "في انتظارك"`
           : `✔ اتسجل مشروع ${r.id} بس ما بدأش: ${st.err}`;
+      }
+      if (a.type === 'add_constraints') {
+        const r = addConstraints(a.project, a.meeting);
+        return r.ok ? `✔ محضر الاجتماع اتضاف كقيود لمشروع ${a.project}` : '✖ ' + r.err;
       }
       if (a.type === 'start_project') {
         if (!/^P-\d+$/.test(a.id || '')) return '✖ رقم المشروع غلط';
@@ -272,28 +338,37 @@ function createManager(deps) {
     return '✖ أمر مش معروف';
   }
 
-  async function replyManager(ch) {
+  function ctxLine() {
     const projects = projectList().slice(0, 20).map((p) => `${p.id}: ${p.title || ''} [${p.state}]`).join('\n') || 'مفيش مشاريع لسه';
     let files = [];
     try { files = fs.readdirSync(path.join(DATA, 'meetings')).filter((f) => f.endsWith('.json')).slice(-15); } catch { /* none yet */ }
-    const meetings = files.map((f) => readMeeting(f.slice(0, -5))).filter((m) => m && m.status === 'open')
-      .map((m) => `${m.id}: ${m.title}`).join('\n') || 'مفيش اجتماعات مفتوحة';
+    const all = files.map((f) => readMeeting(f.slice(0, -5))).filter(Boolean);
+    const open = all.filter((m) => m.status === 'open').map((m) => `${m.id}: ${m.title}`).join('\n') || 'مفيش اجتماعات مفتوحة';
+    const closed = all.filter((m) => m.status === 'closed' && m.minutes).map((m) => `${m.id}: ${m.title}`).join('\n') || 'none';
     const tasks = listTasks().filter((t) => t.status !== 'done').slice(-20).map((t) => `${t.id}: ${t.owner} - ${t.task} [${t.status}]`).join('\n') || 'مفيش مهام مفتوحة';
     let gates = '';
     try { gates = (pipeline() ? pipeline().waitingItems() : []).map((w) => `${w.project}: ${w.stage} - ${w.approval_reason || ''}`).join('\n'); } catch { /* none */ }
-    const ctx = `Waiting for Amr's decision (only he can answer):\n${gates || 'none'}\n\nProjects:\n${projects}\n\nOpen meetings (use id for end_meeting):\n${meetings}\n\nOpen tasks (use id for set_task_status):\n${tasks}`;
-    const r = await runOnce(managerPrompt(agentIds(), ctx), { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 10 });
+    return `Waiting for Amr's decision (only he can answer):\n${gates || 'none'}\n\nProjects:\n${projects}\n\nOpen meetings (use id for end_meeting):\n${open}\n\nClosed meetings with minutes (use id for add_constraints / create_project.meeting):\n${closed}\n\nOpen tasks (use id for set_task_status):\n${tasks}`;
+  }
+
+  // Any chat: the responder (manager, team, an employee) can run the same whitelisted actions for the owner.
+  async function replyManager(ch, who) {
+    const ctx = ctxLine();
+    const persona = who && who.id !== 'orchestrator' ? who : null;
+    const prompt = managerPrompt(agentIds(), ctx, ch, persona);
+    const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 10 });
     if (!r.ok) return r.err;
     const { body, actions, bad } = splitActions(r.text);
-    chatAppend(ch, 'orchestrator', body || 'تمام.');
+    chatAppend(ch, persona ? persona.id : 'orchestrator', body || 'تمام.');
     if (bad) chatAppend(ch, 'system', '✖ الأوامر اللي ماتقريتش صح، قول الطلب تاني');
-    for (const a of actions) chatAppend(ch, 'system', await execAction(a));
+    for (const a of actions) chatAppend(ch, 'system', await execAction(a, ch));
     return null;
   }
 
   return {
     readMeeting, createMeeting, replyMeeting, endMeeting, replyManager, createProject,
     listTasks, setTaskStatus, deleteMeeting, deleteTask, splitActions, execAction, nextProjectId,
+    agentTitle: titleOf, addConstraints, isEndWords,
     wire: (x) => Object.assign(deps, x),
   };
 }

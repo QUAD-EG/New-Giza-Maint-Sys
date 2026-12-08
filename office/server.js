@@ -304,9 +304,6 @@ function findClaude() {
   return claudeBin;
 }
 
-const CHAT_PROMPT = 'CHAT MODE. You are chatting with the company owner inside the QUAD office. Reply in Egyptian Arabic, 1-4 short sentences, as %R. '
-  + 'You may look things up on the web (WebSearch/WebFetch) when a fact helps. Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing, sending or creating accounts. '
-  + 'If asked to do real work, say the manager can set it up in the manager chat; never tell him to run a command or open another tool.';
 const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
 const responderOf = (ch) => (ch === 'team' || ch === 'manager' || ch.startsWith('meet-') ? 'orchestrator' : ch);
@@ -331,17 +328,13 @@ const remote = require('./remote')({ dataDir: DATA, port: 0, log: logClaude });
 const auth = require('./auth')({ findClaude, childEnv, dataDir: DATA, log: logClaude });
 
 async function replyFor(ch) {
-  if (ch === 'manager') return manager.replyManager(ch);
+  if (ch === 'manager' || ch === 'team') return manager.replyManager(ch);
   if (ch.startsWith('meet-')) return manager.replyMeeting(ch.slice(5));
   const responder = responderOf(ch);
   let body = '';
   try { body = agentBody(responder); } catch { /* fall back to the generic role line */ }
-  const prompt = `${body}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
-    + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
-  const r = await runOnce(prompt, { tools: 'Read,Glob,Grep,WebSearch,WebFetch', timeoutMs: 120000, maxTurns: 8 });
-  if (!r.ok) return r.err;
-  chatAppend(ch, responder, r.text);
-  return null;
+  const info = manager.agentTitle(responder);
+  return manager.replyManager(ch, { id: responder, title: info, body: String(body).slice(0, 1500) });
 }
 
 function queueReply(ch) {
