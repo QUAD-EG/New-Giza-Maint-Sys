@@ -13,6 +13,7 @@
   <h1>مكتب المدير</h1>
   <nav role="tablist" aria-label="أقسام المكتب">
     <button role="tab" aria-selected="true" data-tab="pricing">الأسعار</button>
+    <button role="tab" aria-selected="false" data-tab="manager">شات المدير</button>
     <button role="tab" aria-selected="false" data-tab="projects">المشاريع</button>
     <button role="tab" aria-selected="false" data-tab="plans">الخطط والمدير</button>
     <button role="tab" aria-selected="false" data-tab="office3d">المكتب 3D</button>
@@ -88,27 +89,44 @@
   <section id="tab-chat" role="tabpanel" aria-label="شات الفريق" hidden>
     <h2>شات الفريق</h2><div id="teamChat" class="chat"></div>
   </section>
+  <section id="tab-manager" role="tabpanel" aria-label="شات المدير" hidden>
+    <h2>شات المدير</h2>
+    <p class="chat-note">اتكلم مع المدير عادي (كتابة أو صوت). هو بيفتح المشاريع والاجتماعات ويوزّع المهام ويتابعها، ويدوّر على النت لو محتاج. من غير أوامر.</p>
+    <div id="mgrChat" class="chat"></div>
+    <h3>المهام المفتوحة</h3><div id="mgrTasks" class="panel-list" aria-live="polite"></div>
+  </section>
   <section id="tab-meeting" role="tabpanel" aria-label="غرفة الاجتماعات" hidden>
     <h2>غرفة الاجتماعات</h2>
-    <form id="mtForm">
-      <label for="mtTitle">عنوان الاجتماع</label>
-      <input type="text" id="mtTitle">
-      <fieldset><legend>الحضور</legend><div id="mtAttendees" class="mt-atts">جارٍ التحميل…</div></fieldset>
-      <div class="bar">
-        <button type="button" id="mtStart" aria-pressed="false">ابدأ التسجيل</button>
-        <span id="mtUnsup" class="chat-err" hidden>المتصفح ده مش بيدعم التعرف على الصوت؛ اكتب المحضر بإيدك</span>
+    <div class="mt-layout">
+      <aside class="mt-side">
+        <form id="mtNew">
+          <label for="mtTitle">اجتماع جديد</label>
+          <input type="text" id="mtTitle" placeholder="عنوان الاجتماع">
+          <fieldset><legend>الحضور</legend><div id="mtAttendees" class="mt-atts">جارٍ التحميل…</div></fieldset>
+          <button type="submit" id="mtCreate" class="primary">ابدأ الاجتماع</button>
+        </form>
+        <span id="mtMsg" aria-live="polite"></span>
+        <h3>الاجتماعات</h3><div id="mtList" class="mt-list" aria-live="polite"></div>
+      </aside>
+      <div class="mt-main">
+        <div id="mtEmpty" class="empty">افتح اجتماع من القايمة أو ابدأ واحد جديد.</div>
+        <div id="mtRoom" hidden>
+          <div class="mt-head">
+            <div><strong id="mtRoomTitle"></strong><div id="mtRoomPeople" class="chat-note"></div></div>
+            <div class="mt-actions"><button type="button" id="mtSpeak" aria-pressed="false">🔊 اسمع الردود</button><button type="button" id="mtEnd" class="danger">أنهِ الاجتماع واكتب المحضر</button></div>
+          </div>
+          <div id="mtChat" class="chat"></div>
+          <div id="mtMinutes" class="mt-minutes" hidden></div>
+        </div>
       </div>
-      <label for="mtTranscript">المحضر</label>
-      <textarea id="mtTranscript" rows="10"></textarea>
-      <div class="bar"><button type="submit" id="mtSave" class="primary">حفظ الاجتماع</button><span id="mtMsg" aria-live="polite"></span></div>
-    </form>
-    <h2>اجتماعات سابقة</h2><div id="mtList" class="panel-list" aria-live="polite"></div>
+    </div>
   </section>
 </main>
 <script src="heartbeat.js"></script>
 <script src="pricing.js"></script>
 <script src="projects.js"></script>
 <script src="plans.js"></script>
+<script src="voice.js"></script>
 <script src="chat.js"></script>
 <script src="org.js"></script>
 <script src="meeting.js"></script>

@@ -1,0 +1,116 @@
+'use strict';
+// Run: node --test office/test   (the Claude run is stubbed; nothing here talks to a real model)
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createManager, splitActions, FORBIDDEN_RE } = require('../manager.js');
+
+function setup(answers) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-mgr-'));
+  const DATA = path.join(root, 'data'), PROJECTS = path.join(root, 'projects');
+  const chats = {}, team = [], calls = [];
+  const mgr = createManager({
+    DATA, PROJECTS, iso: () => '2026-12-08T10:00:00Z',
+    runOnce: async (prompt, opts) => { calls.push({ prompt, opts }); const a = answers.shift(); return a === undefined ? { ok: false, err: 'no answer' } : a; },
+    agentIds: () => ['backend', 'qa', 'orchestrator'],
+    agentInfo: () => [{ id: 'backend', title: 'المبرمج' }, { id: 'qa', title: 'الجودة' }, { id: 'orchestrator', title: 'المدير' }],
+    chatRead: (ch) => chats[ch] || [],
+    chatAppend: (ch, from, text) => { (chats[ch] = chats[ch] || []).push({ from, text }); },
+    say: (t) => team.push(t),
+    projectList: () => [],
+  });
+  return { mgr, root, DATA, PROJECTS, chats, team, calls };
+}
+const ok = (text) => ({ ok: true, text });
+
+test('splitActions extracts the last actions block and strips it', () => {
+  const r = splitActions('تمام\n```actions\n[{"type":"post_team","text":"hi"}]\n```');
+  assert.strictEqual(r.body, 'تمام');
+  assert.strictEqual(r.actions.length, 1);
+  assert.strictEqual(splitActions('x\n```actions\nnot json\n```').bad, true);
+  assert.strictEqual(splitActions('plain').actions.length, 0);
+});
+
+test('forbidden work is refused and no project folder is made', async () => {
+  const t = setup([]);
+  assert.ok(FORBIDDEN_RE.test('build a forex signals bot'));
+  assert.ok(FORBIDDEN_RE.test('منصة تداول'));
+  const msg = await t.mgr.execAction({ type: 'create_project', request: 'forex trading bot for clients' });
+  assert.match(msg, /^✖/);
+  assert.strictEqual(fs.existsSync(t.PROJECTS), false);
+});
+
+test('manager chat: reply, create project, meeting, task, team post', async () => {
+  const body = 'تمام يا فندم، هبدأ.\n```actions\n' + JSON.stringify([
+    { type: 'create_project', title: 'عيادة', request: 'Website for a dental clinic with booking' },
+    { type: 'create_meeting', title: 'تخطيط العيادة', attendees: ['backend', 'qa', 'nobody'] },
+    { type: 'assign_task', owner: 'backend', task: 'API design', project: 'P-001', due: '2026-12-12' },
+    { type: 'post_team', text: 'بدأنا مشروع جديد' },
+    { type: 'rm_rf', path: '/' },
+  ]) + '\n```';
+  const t = setup([ok(body)]);
+  t.chats.manager = [{ from: 'owner', text: 'ابدأ مشروع عيادة' }];
+  assert.strictEqual(await t.mgr.replyManager('manager'), null);
+  assert.strictEqual(t.calls[0].opts.tools.includes('WebSearch'), true);
+  const msgs = t.chats.manager;
+  assert.strictEqual(msgs[1].from, 'orchestrator');
+  assert.strictEqual(msgs[1].text, 'تمام يا فندم، هبدأ.');
+  assert.match(msgs[2].text, /P-001/);
+  assert.match(msgs[3].text, /^✔/);
+  assert.match(msgs[4].text, /^✔/);
+  assert.match(msgs[5].text, /^✔/);
+  assert.match(msgs[6].text, /^✖/); // unknown action rejected
+  const dir = path.join(t.PROJECTS, 'P-001');
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'input', 'request.txt'), 'utf-8').trim(), 'Website for a dental clinic with booking');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf-8')).state, 'queued');
+  assert.deepStrictEqual(t.team, ['بدأنا مشروع جديد']);
+  assert.strictEqual(t.mgr.listTasks().length, 1);
+  const m = fs.readdirSync(path.join(t.DATA, 'meetings'));
+  assert.strictEqual(m.length, 1);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(t.DATA, 'meetings', m[0]), 'utf-8')).attendees, ['backend', 'qa']);
+  // second project gets P-002
+  assert.strictEqual(t.mgr.nextProjectId(), 'P-002');
+});
+
+test('meeting: employees reply from the group, owner stays out of the replies, minutes close it', async () => {
+  const t = setup([]);
+  const { meeting } = t.mgr.createMeeting('تخطيط', ['backend', 'qa']);
+  const ch = 'meet-' + meeting.id;
+  t.chats[ch].push({ from: 'owner', text: 'نبدأ بإيه؟' });
+  t.calls.length = 0;
+  const answers = [
+    ok('{"replies":[{"from":"backend","text":"نبدأ بالـ API"},{"from":"qa","text":"وأنا أجهز الاختبارات"},{"from":"intruder","text":"x"},{"from":"owner","text":"fake"}]}'),
+    ok('{"summary":"اتفقنا نبدأ بالـ API","decisions":["نبدأ بالـ API"],"tasks":[{"owner":"backend","task":"تصميم الـ API","due":"2026-12-15"},{"owner":"ghost","task":"x"}]}'),
+  ];
+  const t2 = { ...t };
+  // re-point the stub queue
+  const runOnceAnswers = answers;
+  const mgr = createManager({
+    DATA: t.DATA, PROJECTS: t.PROJECTS, iso: () => '2026-12-08T10:00:00Z',
+    runOnce: async () => runOnceAnswers.shift(),
+    agentIds: () => ['backend', 'qa'], agentInfo: () => [{ id: 'backend', title: 'المبرمج' }, { id: 'qa', title: 'الجودة' }],
+    chatRead: (c) => t.chats[c] || [], chatAppend: (c, f, x) => { (t.chats[c] = t.chats[c] || []).push({ from: f, text: x }); },
+    say: () => {}, projectList: () => [],
+  });
+  assert.strictEqual(await mgr.replyMeeting(meeting.id), null);
+  const froms = t.chats[ch].map((m) => m.from);
+  assert.deepStrictEqual(froms, ['system', 'owner', 'backend', 'qa']);
+  const r = await mgr.endMeeting(meeting.id);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.meeting.status, 'closed');
+  assert.deepStrictEqual(r.meeting.minutes.tasks, [{ owner: 'backend', task: 'تصميم الـ API', due: '2026-12-15' }]);
+  assert.strictEqual(mgr.listTasks().length, 1);
+  assert.strictEqual(t.chats[ch][t.chats[ch].length - 1].from, 'orchestrator');
+  // closed meetings no longer produce replies
+  assert.strictEqual(await mgr.replyMeeting(meeting.id), null);
+  assert.strictEqual(t2.calls.length, 0);
+});
+
+test('failed Claude run is reported, nothing is written as a reply', async () => {
+  const t = setup([{ ok: false, err: 'not logged in' }]);
+  t.chats.manager = [{ from: 'owner', text: 'hi' }];
+  assert.strictEqual(await t.mgr.replyManager('manager'), 'not logged in');
+  assert.strictEqual(t.chats.manager.length, 1);
+});
