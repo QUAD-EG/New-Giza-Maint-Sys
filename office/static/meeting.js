@@ -46,7 +46,7 @@
         $('mtRoomTitle').textContent = m.title || 'بدون عنوان';
         $('mtRoomPeople').textContent = 'الحضور: أنت، ' + (m.attendees || []).map(nameOf).join('، ');
         var open = m.status === 'open';
-        $('mtEnd').hidden = !open; $('mtEnd').disabled = false; $('mtEnd').textContent = 'أنهِ الاجتماع واكتب المحضر';
+        $('mtEnd').hidden = !open; $('mtEnd').disabled = false; $('mtEnd').textContent = 'إنهاء + محضر';
         if (switched || !chat) {
           if (chat) chat.stop();
           seen = -1;
@@ -109,7 +109,7 @@
     fetch('/api/meetings/' + encodeURIComponent(cur.id) + '/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw (j.errors || [])[0] || 'فشل'; return j; }); })
       .then(function (m) { msg('الاجتماع خلص والمحضر اتكتب.'); openMeeting(m.id); })
-      .catch(function (e) { b.disabled = false; b.textContent = 'أنهِ الاجتماع واكتب المحضر'; msg(typeof e === 'string' ? e : 'المحضر ماتكتبش. جرّب تاني.', true); });
+      .catch(function (e) { b.disabled = false; b.textContent = 'إنهاء + محضر'; msg(typeof e === 'string' ? e : 'المحضر ماتكتبش. جرّب تاني.', true); });
   };
 
   $('mtNew').onsubmit = function (e) {
