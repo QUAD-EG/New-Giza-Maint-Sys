@@ -22,7 +22,7 @@ let n = 0;
 for (const f of [...jsIn(path.join(ROOT, 'office')), ...jsIn(path.join(ROOT, 'office', 'static')), ...jsIn(path.join(ROOT, 'office', 'test'))]) { checkJs(f); n++; }
 const agents = path.join(ROOT, '.claude', 'agents');
 for (const f of fs.readdirSync(agents).filter((x) => x.endsWith('.md'))) {
-  const t = fs.readFileSync(path.join(agents, f), 'utf-8'); const m = /^---\n([\s\S]*?)\n---\n/.exec(t);
+  const t = fs.readFileSync(path.join(agents, f), 'utf-8'); const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(t.replace(/\r\n/g, '\n'));
   const keys = m ? m[1].split('\n').map((l) => l.split(':')[0]) : [];
   for (const k of ['name', 'description', 'tools', 'disallowedTools', 'model']) if (!keys.includes(k)) problems.push(`.claude/agents/${f}: missing frontmatter "${k}"`);
   if (m && !new RegExp(`^name: ${f.slice(0, -3)}$`, 'm').test(m[1])) problems.push(`.claude/agents/${f}: name does not match file`);
