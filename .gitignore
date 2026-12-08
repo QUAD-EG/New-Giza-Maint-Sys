@@ -4,3 +4,4 @@ node-runtime/
 *.log
 node_modules/
 projects/
+company/metrics.jsonl

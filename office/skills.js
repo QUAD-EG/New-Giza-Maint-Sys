@@ -117,4 +117,4 @@ function createSkills({ ROOT, DATA, iso, forbidden, fetchText = httpsGet }) {
 
   return { install, remove, list, normalizeUrl };
 }
-module.exports = { createSkills, normalizeUrl, parseFrontmatter };
+module.exports = { createSkills, normalizeUrl, parseFrontmatter, RISKY_RE };

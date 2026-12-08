@@ -19,6 +19,25 @@ tags: ["backend", "api", "validation", "authorization", "errors", "idempotency",
 default_agent: "backend"
 ---
 
+## Quick Checklist (backend API and validation, QUAD stack) - read this first
+Stack: zero-dependency Node.js + SQLite, Arabic/RTL clients. Each item is pass/fail; the long guide below is reference only.
+
+- [ ] Stack decision is written in `architecture/arch.json` first; use zero-dependency Node.js (`http`, `node:test`, `node:sqlite` or file store) unless the brief needs more. FAIL if a heavy framework is added without an ADR.
+- [ ] One validation layer at the edge: parse JSON with a size cap, validate type/length/enum/range, reject unknown fields, return 422 with field paths. FAIL if a handler reads `req.body.x` unvalidated.
+- [ ] Every query is parameterized (`?` placeholders). FAIL on any string-concatenated SQL.
+- [ ] Passwords hashed with scrypt/argon2 (never SHA/MD5); tokens random 32+ bytes; secrets only from env vars, never in the repo.
+- [ ] Authn on every non-public route; authz checks resource ownership, not only login. Each has a negative test (wrong user -> 403/404).
+- [ ] Errors go through one handler returning `application/problem+json`; nothing leaks stack traces or internals.
+- [ ] Cookies: `HttpOnly; Secure; SameSite=Lax`; state-changing routes check Origin/Content-Type.
+- [ ] Timeouts and limits: request timeout, body limit, pagination cap, login rate limit.
+- [ ] Migrations are the only way the schema changes; code matches `database/migrations/001_init.sql`.
+- [ ] Tests: happy path + one failure + one authz failure per route, run with `node --test`; paste real output. Not run = UNVERIFIED.
+- [ ] Logs are structured, no PII or secrets; `GET /api/health` returns 200.
+- [ ] README lists how to run, env vars (names only) and tests.
+- [ ] Uploads and file paths: resolve with `realpath` and reject anything outside the allowed folder.
+
+---
+
 # FastAPI Expert
 
 Deep expertise in async Python, Pydantic V2, and production-grade API development with FastAPI.

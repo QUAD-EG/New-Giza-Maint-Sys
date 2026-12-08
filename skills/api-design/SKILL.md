@@ -14,6 +14,25 @@ tags: ["api", "rest", "endpoint", "webhook", "openapi", "pagination", "idempoten
 default_agent: null
 ---
 
+## Quick Checklist (API design, QUAD stack) - read this first
+Stack: zero-dependency Node.js + SQLite, Arabic/RTL clients. Each item is pass/fail; the long guide below is reference only.
+
+- [ ] PASS only if every route is a plural-noun resource (`/api/invoices/:id`); verbs only for non-CRUD actions (`POST /api/invoices/:id/send`). FAIL on `/getInvoice`.
+- [ ] Methods and codes match: GET 200, POST 201 + `Location`, PUT/PATCH 200, DELETE 204, bad input 400/422, unauth 401, forbidden 403, missing 404, conflict 409, too many 429.
+- [ ] Every error is `application/problem+json` (`type,title,status,detail`), never a stack trace, never raw SQL or file paths. FAIL if any handler can throw to the client.
+- [ ] Every list endpoint is paginated (`limit` capped at 100, `cursor` or `page`) and has a stable sort. FAIL on an unbounded list.
+- [ ] Request bodies validated against a schema before use (types, lengths, enums); unknown fields rejected; body size limit set (e.g. 1 MB). FAIL if `JSON.parse` output is used unchecked.
+- [ ] Every non-GET route checks auth AND ownership (`WHERE owner_id = ?`), plus Origin/CSRF for cookie sessions. FAIL if any route is missing an authz test.
+- [ ] POST that can be retried (payments, orders, messages) accepts `Idempotency-Key`.
+- [ ] Rate limit on login and public write endpoints (return 429 + `Retry-After`).
+- [ ] API is versioned (`/api/v1/...`) or documented as v1-only; breaking changes bump the version.
+- [ ] Dates are ISO-8601 UTC strings; money is integer minor units + currency; Arabic text is UTF-8 and returned unescaped.
+- [ ] Contract is written once (`architecture/arch.json` or OpenAPI) and the code and tests cite it. FAIL if a route exists that the contract does not list.
+- [ ] `GET /api/health` exists and does not need auth.
+Evidence rule: each PASS needs a file:line or a test name; otherwise mark UNVERIFIED.
+
+---
+
 ## When to Use
 
 - Designing a new REST API

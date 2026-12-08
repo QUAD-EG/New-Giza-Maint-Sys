@@ -9,6 +9,25 @@ tags: ["project-planning", "planning", "scope", "milestones", "sequencing", "cri
 default_agent: "orchestrator"
 ---
 
+## Quick Checklist (project planning, QUAD stack) - read this first
+Stack: zero-dependency Node.js + SQLite, Arabic/RTL clients. Each item is pass/fail; the long guide below is reference only.
+
+- [ ] Plan header states goal (one sentence), architecture, stack and global constraints (zero-dependency Node.js, Arabic/RTL, no forbidden work).
+- [ ] Scope check: if the request is really several independent projects, split into separate plans; FAIL on one giant plan.
+- [ ] File structure is listed before tasks: every file to create or change, with its one responsibility.
+- [ ] Each task is 2-5 minutes of focused work or one small commit; FAIL on a task like "implement backend".
+- [ ] Each task has exact file paths, the exact test to write first, the command to run, and the expected output.
+- [ ] No placeholders: no "TBD", "add validation", "handle edge cases" without the actual cases listed.
+- [ ] Names are consistent across tasks (functions, routes, fields); a later task never uses a name no earlier task defines.
+- [ ] Tests come before the code they cover; the plan ends with the full test run and the manual smoke check.
+- [ ] Every requirement ID is covered by at least one task (list the mapping in a table).
+- [ ] Risks and assumptions are listed; anything unknown is marked UNVERIFIED.
+- [ ] Self-review pass done: spec coverage, placeholder scan, type/name consistency.
+- [ ] Hand-off names the owner agent for each task and what the owner must approve (money, publishing, sending).
+- [ ] Each task lists its rollback or how to undo it if the test fails.
+
+---
+
 # Writing Plans
 
 ## Overview
