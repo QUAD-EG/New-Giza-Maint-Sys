@@ -11,7 +11,7 @@ const makeTailscale = require('./tailscale');
 
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 const COOKIE = 'quad_s';
-const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/manifest.webmanifest', '/sw.js', '/icon-192.png', '/icon-512.png', '/icon-maskable.png', '/quad.ico', '/office.css']);
+const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/manifest.webmanifest', '/sw.js', '/scan.html', '/vendor/jsqr.js', '/icon-192.png', '/icon-512.png', '/icon-maskable.png', '/quad.ico', '/office.css']);
 
 module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   let port = initPort;
