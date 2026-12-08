@@ -803,7 +803,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-3'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-4'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {

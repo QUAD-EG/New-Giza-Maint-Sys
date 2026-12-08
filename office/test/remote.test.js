@@ -76,3 +76,14 @@ test('logout-all kills sessions; password is stored hashed', () => {
   assert.equal(r.authed(authed), true); r.logoutAll(); assert.equal(r.authed(authed), false);
   assert.ok(!fs.readFileSync(path.join(dir, 'remote.json'), 'utf8').includes('longenough1'));
 });
+
+test('password: trailing space, Arabic composition and old raw hashes still log in', () => {
+  const r = mk();
+  assert.equal(r.setPassword('  كلمة\u0627لسر123 '), true);
+  assert.equal(r.checkPassword('كلمةالسر123'), true);
+  assert.equal(r.checkPassword('كلمةالسر123   '), true);
+  assert.equal(r.checkPassword('كلمةالسر124'), false);
+  const r2 = mk(); assert.equal(r2.setPassword('Caf\u00e9-pass9'), true);
+  assert.equal(r2.checkPassword('Cafe\u0301-pass9'), true); // decomposed é from a phone keyboard
+  assert.equal(r2.checkPassword('cafe\u0301-pass9'), false);
+});

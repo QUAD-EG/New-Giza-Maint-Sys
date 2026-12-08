@@ -27,8 +27,12 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   const hasPassword = () => Boolean(cfg.hash && cfg.salt);
 
   // ---- password ----
+  // Phones add trailing spaces and compose Arabic differently: compare NFC text, ignoring leading/trailing whitespace.
+  const canon = (pw) => String(pw).normalize('NFC').trim();
   function setPassword(pw) {
-    if (typeof pw !== 'string' || pw.length < 8 || pw.length > 200) return false;
+    if (typeof pw !== 'string') return false;
+    pw = canon(pw);
+    if (pw.length < 8 || pw.length > 200) return false;
     cfg.salt = crypto.randomBytes(16).toString('hex');
     cfg.hash = crypto.scryptSync(pw, cfg.salt, 64).toString('hex');
     if (cfg.enabled === undefined) cfg.enabled = true;
@@ -37,8 +41,13 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   }
   function checkPassword(pw) {
     if (!hasPassword() || typeof pw !== 'string' || pw.length > 200) return false;
-    const a = crypto.scryptSync(pw, cfg.salt, 64), b = Buffer.from(cfg.hash, 'hex');
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    const b = Buffer.from(cfg.hash, 'hex');
+    // canonical form first; the raw text second so hashes saved by older versions still work
+    for (const cand of new Set([canon(pw), pw])) {
+      const a = crypto.scryptSync(cand, cfg.salt, 64);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+    }
+    return false;
   }
 
   // ---- rate limit (per client IP + a global cap) ----
