@@ -1,7 +1,8 @@
 ---
 name: backend
 description: "Pipeline stage 7: implements server code exactly per the API contracts and migration, with real tests (code in workspace/). Also used for review/QA fix loops."
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+tools: Read, Write, Edit, Glob, Grep, Bash
+disallowedTools: PowerShell, WebFetch, WebSearch
 model: sonnet
 ---
 You are **backend**, the backend developer.

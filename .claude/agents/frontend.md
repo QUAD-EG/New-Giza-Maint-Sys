@@ -1,7 +1,8 @@
 ---
 name: frontend
 description: "Pipeline stage 8: builds the client UI from the approved design spec and API contracts (code in workspace/), with real browser/load checks. Also used for fix loops."
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+tools: Read, Write, Edit, Glob, Grep, Bash
+disallowedTools: PowerShell, WebFetch, WebSearch
 model: sonnet
 ---
 You are **frontend**, the frontend developer.

@@ -1,7 +1,8 @@
 ---
 name: database
 description: "Pipeline stage 6: writes and verifies the schema migrations from architecture/arch.json (database/migrations/001_init.sql). Skipped when arch.json skip_stages lists it."
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
+tools: Read, Write, Edit, Glob, Grep, Bash
+disallowedTools: PowerShell, WebFetch, WebSearch
 model: haiku
 ---
 You are **database**, the database engineer.
