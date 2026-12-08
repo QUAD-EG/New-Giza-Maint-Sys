@@ -85,6 +85,11 @@
     });
     return ul;
   }
+  var KIND = { running: ['🟢 شغّال', 'st-run'], stopped: ['🟠 واقف', 'st-wait'], waiting: ['🟡 مستني', 'st-wait'], failed: ['🔴 فشل', 'st-fail'], done: ['✅ خلص', 'st-done'], queued: ['⚪ لسه ما بدأش', 'st-none'] };
+  function statusLine(p) {
+    var s = p.status || { kind: 'queued', reason_ar: '' }, k = KIND[s.kind] || KIND.queued, who = s.kind === 'running' && p.current_stage ? ' (' + (nameOf(p.current_stage) || p.current_stage) + ')' : '';
+    return el('div', { 'class': 'pj-status ' + k[1], role: 'status' }, [el('strong', { text: k[0] + who }), el('span', { text: ' ' + (s.reason_ar || '') })]);
+  }
   function pendingBlock(p) {
     var pd = p.pending, box = el('div', { 'class': 'pj-why' });
     if (pd.reason) box.appendChild(el('div', { text: pd.reason }));
@@ -111,14 +116,15 @@
         var card = el('article', { 'class': 'pj-card', 'aria-label': 'مشروع ' + p.id }, [
           el('div', { 'class': 'row' }, [el('strong', { text: p.id + (p.title ? ' - ' + p.title : '') }),
             el('span', { 'class': 'pj-state' + (wait ? ' st-wait' : ''), text: STATE[p.state] || p.state || '-' })]),
-          el('div', { 'class': 'pj-cur', text: 'المرحلة الحالية: ' + (nameOf(p.current_stage) || '-') }), strip(p)]);
+          el('div', { 'class': 'pj-cur', text: 'المرحلة الحالية: ' + (nameOf(p.current_stage) || '-') }), statusLine(p), strip(p)]);
         if (wait) {
           card.appendChild(el('strong', { 'class': 'pj-need', text: 'محتاج موافقتك' + (p.pending ? ': ' + nameOf(p.pending.stage) : '') }));
           if (p.pending) card.appendChild(pendingBlock(p));
           card.appendChild(p.pending ? gateBlock(p.id, loadProjects) : cmdBlock(p.id));
         }
-        if (p.state === 'queued' || p.state === 'failed') {
-          var go = el('button', { type: 'button', text: p.state === 'failed' ? 'كمّل من المرحلة اللي وقفت' : 'ابدأ المشروع' });
+        var sk = p.status && p.status.kind;
+        if (sk === 'queued' || sk === 'failed' || sk === 'stopped') {
+          var go = el('button', { type: 'button', text: sk === 'queued' ? 'ابدأ المشروع' : 'حاول تاني (كمّل من اللي وقف)' });
           go.onclick = function () { go.disabled = true; post('/api/projects/' + p.id + '/start').then(loadProjects, function (e) { go.textContent = e.message; }); };
           card.appendChild(go);
         }

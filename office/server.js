@@ -227,6 +227,41 @@ function pendingInfo(n, d, pa) {
   return { stage: pa.stage, also: pa.also || [], reason: pa.reason || null, summary_ar: pa.summary_ar || null, files, facts };
 }
 
+// Plain-Arabic reason for a failed project, from the failed stage's own summary or the last failure line in log.md.
+function failReason(d, st) {
+  let raw = '';
+  try {
+    const rows = Array.isArray(st) ? st : [];
+    const bad = rows.find((r) => isObj(r) && r.status === 'failed');
+    const agent = bad && String(bad.name || bad.agent || '').split(':')[0];
+    if (agent && /^[a-z-]+$/.test(agent)) { const sj = readJson(path.join(d, agent, 'stage.json')); if (isObj(sj) && sj.summary_ar) raw = String(sj.summary_ar); }
+  } catch { /* none */ }
+  if (!raw) {
+    try { const ln = readText(path.join(d, 'log.md')).split('\n').filter((l) => /failed|refused|فشل/.test(l)).pop(); if (ln) raw = ln; } catch { /* none */ }
+  }
+  const T = [[/not logged in|login|unauthor|401|sign in|authentication/i, 'Claude مش مسجّل دخول على اللابتوب. سجّل الدخول من إعدادات المكتب وكمّل'],
+    [/timeout|timed out|اتأخر/i, 'الموظف اتأخر أكتر من 20 دقيقة فوقف'],
+    [/rate.?limit|usage limit|quota|overloaded|429|529/i, 'وصلت حد الاستخدام أو الخدمة مشغولة. استنى شوية وكمّل'],
+    [/ENOENT|spawn|not found|مش لاقي/i, 'مش لاقي أداة Claude على اللابتوب'],
+    [/context|too long/i, 'المحادثة طالت زيادة على الموظف'],
+    [/stage\.json|سليم/i, 'الموظف خلّص من غير ما يكتب نتيجة سليمة'],
+    [/ممنوع|forbidden|refused/i, 'الطلب من الشغل الممنوع عندنا']];
+  for (const [re, ar] of T) if (re.test(raw)) return ar;
+  return raw ? [...raw.replace(/^[^|]*\|/, '').trim()].slice(0, 200).join('') : 'السبب مش مسجّل. شوف سجل المشروع';
+}
+
+function statusOf(n, d, s, pa) {
+  const state = s.state || 'unknown';
+  if (state === 'done') return { kind: 'done', reason_ar: 'كل المراحل اتنفّذت' };
+  if (state === 'waiting_approval' || state === 'needs_approval') return { kind: 'waiting', reason_ar: (pa && (pa.reason || pa.summary_ar)) || 'مستني موافقتك' };
+  if (state === 'failed') return { kind: 'failed', reason_ar: failReason(d, s.stages) };
+  if (state === 'running') {
+    if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: 'الموظفين شغّالين دلوقتي' };
+    return { kind: 'stopped', reason_ar: 'الشغل وقف في النص (غالبًا المكتب اتقفل). دوس كمّل' };
+  }
+  return { kind: 'queued', reason_ar: 'دوس ابدأ لما تحب' };
+}
+
 function projects() {
   const names = ls(PROJECTS, true).filter((n) => {
     try { return fs.statSync(path.join(PROJECTS, n)).isDirectory(); } catch { return false; }
@@ -238,7 +273,7 @@ function projects() {
     let title = null;
     try { title = [...readText(path.join(d, 'input', 'request.txt'))].slice(0, 80).join('') || null; } catch { /* ignore */ }
     const pa = isObj(s.pending_approval) ? pendingInfo(n, d, s.pending_approval) : null;
-    return { id: n, state: s.state || 'unknown', current_stage: s.current_stage ?? null, title, stages: normStages(s.stages), pending: pa };
+    return { id: n, state: s.state || 'unknown', current_stage: s.current_stage ?? null, title, stages: normStages(s.stages), pending: pa, status: statusOf(n, d, s, pa) };
   });
 }
 
@@ -803,7 +838,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-6'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-7'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {

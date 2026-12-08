@@ -208,3 +208,5 @@ section[hidden]{display:none!important}
 .pj-why{margin:4px 0;display:flex;flex-direction:column;gap:4px}.pj-fact{color:#374151}.pj-file{max-height:220px;overflow:auto;white-space:pre-wrap;direction:ltr;text-align:left;background:#f3f4f6;padding:6px;font-size:12px}
 .rmt .tsst{display:flex;align-items:center;gap:8px;font-size:14px}
 .rmt .tsst i{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+.pj-status{margin:6px 0;padding:8px 10px;border-radius:10px;background:#f3f4f6;font-size:13px}.pj-status.st-fail{background:#fee2e2;color:#991b1b}.pj-status.st-run{background:#dcfce7;color:#166534}.pj-status.st-wait{background:#fef3c7;color:#92400e}
