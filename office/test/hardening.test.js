@@ -1,0 +1,94 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const net = require('net');
+const path = require('path');
+const http = require('http');
+const { spawn } = require('child_process');
+const { createManager } = require('../manager.js');
+const { createTokenStore } = require('../tokenstore.js');
+
+const SRC = path.join(__dirname, '..');
+const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
+const get = (port, p) => new Promise((resolve, reject) => {
+  http.get({ host: '127.0.0.1', port, path: p }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c).toString() })); }).on('error', reject);
+});
+
+test('project file API rejects symlinks escaping the project; security headers present', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-hard-'));
+  const off = path.join(root, 'office');
+  fs.mkdirSync(path.join(off, 'static'), { recursive: true });
+  for (const f of fs.readdirSync(SRC)) if (f.endsWith('.js') || f.endsWith('.json')) fs.copyFileSync(path.join(SRC, f), path.join(off, f));
+  fs.writeFileSync(path.join(off, 'static', 'index.html'), '<!doctype html><script type="importmap">{"imports":{}}</script>');
+  fs.mkdirSync(path.join(root, 'company')); fs.writeFileSync(path.join(root, 'company', 'pricing.json'), '{}');
+  const proj = path.join(root, 'projects', 'P-001'); fs.mkdirSync(path.join(proj, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(proj, 'ok.md'), 'inside');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-out-')); fs.writeFileSync(path.join(outside, 'secret.md'), 'TOPSECRET');
+  let linked = true;
+  try { fs.symlinkSync(path.join(outside, 'secret.md'), path.join(proj, 'link.md')); fs.symlinkSync(outside, path.join(proj, 'sub', 'dir'), 'junction'); } catch { linked = false; }
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(off, 'server.js'), '--port', String(port)], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
+  t.after(() => child.kill());
+  for (let i = 0; i < 100 && !/Serving on/.test(log) && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.match(log, /Serving on/);
+
+  const ok = await get(port, '/api/projects/P-001/file?path=ok.md');
+  assert.strictEqual(ok.status, 200); assert.strictEqual(JSON.parse(ok.body).text, 'inside');
+  if (linked) {
+    for (const p of ['link.md', 'sub/dir/secret.md']) {
+      const r = await get(port, '/api/projects/P-001/file?path=' + encodeURIComponent(p));
+      assert.ok(r.status >= 400, p + ' must be rejected, got ' + r.status);
+      assert.ok(!/TOPSECRET/.test(r.body));
+    }
+  }
+  assert.strictEqual(ok.headers['x-frame-options'], 'DENY');
+  const csp = ok.headers['content-security-policy'];
+  assert.match(csp, /frame-ancestors 'none'/); assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /script-src 'self' 'sha256-/); assert.ok(!/unsafe-eval/.test(csp));
+  assert.strictEqual(ok.headers['x-content-type-options'], 'nosniff');
+  const home = await get(port, '/');
+  assert.strictEqual(home.headers['x-frame-options'], 'DENY');
+});
+
+function mgrSetup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-atom-'));
+  const mgr = createManager({ DATA: path.join(root, 'data'), PROJECTS: path.join(root, 'projects'), iso: () => 't', runOnce: async () => ({ ok: false }), agentIds: () => [], agentInfo: () => [], chatRead: () => [], chatAppend() {}, say() {}, projectList: () => [] });
+  return { mgr, root };
+}
+test('createProject writes atomically: a failing rename leaves no partial files', () => {
+  const { mgr, root } = mgrSetup();
+  const real = fs.renameSync; fs.renameSync = () => { throw new Error('crash'); };
+  try { assert.throws(() => mgr.createProject('Build a small website for a dental clinic', 't')); } finally { fs.renameSync = real; }
+  const leftovers = fs.existsSync(path.join(root, 'projects')) ? fs.readdirSync(path.join(root, 'projects'), { recursive: true }).filter((f) => /request\.txt$|status\.json$|log\.md$/.test(f)) : [];
+  assert.deepStrictEqual(leftovers, []);
+  const r = mgr.createProject('Build a small website for a dental clinic', 't');
+  assert.ok(r.ok, JSON.stringify(r));
+  const files = fs.readdirSync(path.join(root, 'projects', r.id), { recursive: true });
+  assert.ok(files.some((f) => /status\.json$/.test(f)));
+  assert.ok(!files.some((f) => /\.tmp$/.test(f)), 'no temp files left');
+});
+
+test('tokenstore: DPAPI path on win32, safe fallback, legacy plain upgrade', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-tok-')); const file = path.join(dir, 'github-token');
+  const calls = [];
+  const exec = (cmd, args, input) => { calls.push(cmd); if (cmd === 'icacls') return { status: 0, stdout: '' }; const s = args[args.length - 1]; return /AsPlainText/.test(s) ? { status: 0, stdout: 'ab12cd\n' + '' } : { status: 0, stdout: 'tok_secret\n' }; };
+  const w = createTokenStore({ file, platform: 'win32', exec });
+  assert.strictEqual(w.save('tok_secret'), 'dpapi');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes('tok_secret'), 'plain token must not hit disk');
+  assert.strictEqual(w.read(), 'tok_secret');
+  // PowerShell failure -> fallback file
+  const bad = createTokenStore({ file, platform: 'win32', exec: () => ({ status: 1, stdout: '' }) });
+  assert.strictEqual(bad.save('t2'), 'file'); assert.strictEqual(bad.read(), 't2');
+  // legacy plain file gets upgraded on read
+  fs.writeFileSync(file, 'legacy_tok');
+  assert.strictEqual(w.read(), 'legacy_tok');
+  assert.ok(fs.readFileSync(file, 'utf8').startsWith('dpapi:'));
+  // posix: plain file, 0600
+  const p = createTokenStore({ file: path.join(dir, 'posix'), platform: 'linux', exec });
+  assert.strictEqual(p.save('x'), 'file'); assert.strictEqual(p.read(), 'x');
+  if (process.platform !== 'win32') assert.strictEqual(fs.statSync(path.join(dir, 'posix')).mode & 0o777, 0o600);
+  assert.throws(() => p.save('  '));
+});

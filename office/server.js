@@ -400,8 +400,10 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     if (shell && gitshell.status().needed && !gitshell.bashPath()) {
       return Promise.resolve(gitshell.ensure()).then(() => (gitshell.bashPath() ? resolve(runOnce(prompt, { tools, timeoutMs, write, cwd, maxTurns, json, shell, web })) : resolve({ ok: false, err: 'Git Bash مش جاهز: ' + (gitshell.status().error || 'بيتجهّز') })));
     }
-    const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh'].map((c) => `Bash(${c}:*)`).join(',');
-    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
+    const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh', 'git config', 'git credential', 'rm -rf', 'chmod', 'chown', 'nc', 'netcat', 'ftp', 'telnet', 'certutil', 'bitsadmin', 'cmdkey', 'schtasks', 'taskkill', 'kill', 'node -e', 'python -c', 'python3 -c'].map((c) => `Bash(${c}:*)`).join(',');
+    // Shell is an allowlist of build/test/inspection commands (cwd is the project folder); the denylist below is only a second layer.
+    const SAFE_SH = ['node', 'npm test', 'npm run', 'npm ci', 'npm install', 'python', 'python3', 'pytest', 'pip install', 'git status', 'git diff', 'git log', 'ls', 'dir', 'cat', 'type', 'echo', 'mkdir', 'cp', 'mv', 'pwd', 'head', 'tail', 'wc', 'grep', 'sort', 'test', 'cd'].map((c) => `Bash(${c}:*)`).join(',');
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',' + SAFE_SH : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
     const denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
@@ -489,9 +491,10 @@ async function routine(kind, month) {
   return { ok: true };
 }
 const TOKEN_FILE = path.join(ROOT, 'office', 'data', 'github-token');
-const readToken = () => { try { return fs.readFileSync(TOKEN_FILE, 'utf8').trim(); } catch { return process.env.QUAD_GITHUB_TOKEN || ''; } };
+const tokenStore = require('./tokenstore.js').createTokenStore({ file: TOKEN_FILE });
+const readToken = () => tokenStore.read() || process.env.QUAD_GITHUB_TOKEN || '';
 const ghauth = require('./ghauth.js');
-const ghLogin = ghauth.createDeviceLogin({ save: (t) => { fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true }); fs.writeFileSync(TOKEN_FILE, t, { mode: 0o600 }); } });
+const ghLogin = ghauth.createDeviceLogin({ save: (t) => tokenStore.save(t) });
 const updater = require('./updater.js').createUpdater({ ROOT, iso, tokens: async () => { const a = readToken(); return a ? [a, ...(await ghauth.machineTokens())] : ghauth.machineTokens(); } });
 const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
 manager.wire({ pipeline, skills });
@@ -548,9 +551,21 @@ function meetings() {
 }
 
 // ---------- http ----------
+// Strict CSP for the local Three.js/PWA frontend: scripts only from this origin plus the exact inline blocks
+// found in static/*.html (hashed, e.g. the importmap); no eval, no plugins, no framing, same-origin network only.
+const CSP = (() => {
+  const hashes = [];
+  try {
+    for (const f of fs.readdirSync(STATIC).filter((x) => x.endsWith('.html'))) {
+      const html = fs.readFileSync(path.join(STATIC, f), 'utf-8');
+      for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) if (m[1].trim()) hashes.push(`'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`);
+    }
+  } catch { /* no static dir (tests) */ }
+  return ["default-src 'self'", `script-src 'self' ${[...new Set(hashes)].join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "font-src 'self' data:", "connect-src 'self'", "worker-src 'self' blob:", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+})();
 function send(res, code, body, ctype = 'application/json; charset=utf-8', extra = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf-8');
-  res.writeHead(code, { 'Content-Type': ctype, 'Content-Length': buf.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...extra });
+  res.writeHead(code, { 'Content-Type': ctype, 'Content-Length': buf.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': CSP, 'Referrer-Policy': 'no-referrer', ...extra });
   res.end(buf);
 }
 
@@ -665,7 +680,12 @@ function handle(req, res) {
         let r; try { r = decodeURIComponent(rel); } catch { r = ''; }
         const base = path.join(PROJECTS, fm[1]), full = path.resolve(base, r);
         if (!r || !TEXT_EXT.test(r) || !full.startsWith(base + path.sep)) return send(res, 400, { errors: ['bad path'] });
-        try { return send(res, 200, { path: r, text: readText(full).slice(0, 20000) }); } catch { return send(res, 404, { errors: ['not found'] }); }
+        try {
+          // symlinks/junctions inside the project must not lead outside it (same boundary check as serveStatic)
+          const real = fs.realpathSync(full);
+          if (!real.startsWith(fs.realpathSync(base) + path.sep) || !fs.statSync(real).isFile()) return send(res, 404, { errors: ['not found'] });
+          return send(res, 200, { path: r, text: readText(real).slice(0, 20000) });
+        } catch { return send(res, 404, { errors: ['not found'] }); }
       } }
     if (urlPath === '/api/meetings') return send(res, 200, meetings());
     if (urlPath.startsWith('/api/meetings/')) {
