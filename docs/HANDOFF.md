@@ -5,7 +5,7 @@ local session knew that is not obvious from the other files. Read `CLAUDE.md` fi
 
 ## 1. What QUAD is
 An AI software company run by Claude agents. 15 employees = Claude Code subagents in `.claude/agents/`.
-`/company` (`.claude/skills/company/SKILL.md`) runs a client request through 14 stages with owner
+The office pipeline (`office/pipeline.js`) runs a client request through 14 stages with owner
 approval gates. It replaced an older local app (Ollama + Qwen, Python) that is NOT in this repo and is retired.
 
 Pipeline: intake → finance(quote) [gate] → orchestrator → requirements → uiux [gate: prototype] ‖ architecture
@@ -18,7 +18,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 - **Lowest token cost, highest quality**: main session reads only `stage.json`; pass paths, not contents;
   Haiku for every agent (owner request, 2026-12-07). Never upgrade models on your own.
 - **Owner-facing text in Egyptian Arabic**, short and clear. Everything else in English.
-- **Ask one clear question** at each gate; do not proceed without the owner's own reply in the session running `/company`.
+- **Ask one clear question** at each gate; do not proceed without the owner's own reply through the buttons in the office Projects page.
 - Never send messages, publish, spend money, close deals, or create accounts without explicit owner approval.
 - No secrets in the repo. Tokens/keys live in the connected apps (Zapier etc.), never in files or chat.
 - Original designs only (no copying another company's product or look).
@@ -56,7 +56,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 Its `log.md` lists 10 pipeline defects; **all 10 were fixed** in the agents/SKILL before this upload
 (root/cwd, artifact paths, real timestamps, cost per day, add-on checks, relayed approvals, uiux gate,
 architecture inputs, skip stages). The fixes have **not been exercised by a run yet** → first job here:
-`/company resume P-001` (or a fresh small request) to validate them.
+a fresh small request from the office to validate them.
 
 ## 7. What the owner wants next (roadmap)
 1. **3D office** (spec start: `docs/OFFICE-SPEC.md`), original design, inspired by a YouTube video the owner shared
@@ -66,7 +66,7 @@ architecture inputs, skip stages). The fixes have **not been exercised by a run 
    - **Team chat**, **org chart**, **"Waiting for me"** (all approvals in one place).
    - **Voice meeting room** — the owner explicitly wants **voice, not text** meetings.
 2. New skills for finance, sales, account-manager.
-3. Commands: `/meeting`, `/daily`, `/hire`.
+3. (Removed: slash commands. All runs from the office UI.)
 4. Optional: switch the retired local model idea (Gemma vs Qwen) is no longer relevant unless the owner asks.
 
 ## 8. Owner to-do (remind gently, don't nag)
@@ -76,4 +76,4 @@ architecture inputs, skip stages). The fixes have **not been exercised by a run 
 - Decide on X via Buffer.
 
 ## 9. Office runs the pipeline (2026-12-08)
-The office server now runs `/company` stages itself (`office/pipeline.js`) after the manager creates a project; gates are answered by the owner in the office (buttons or typed `موافق P-001`). Skill installs go through `office/skills.js`. Details: `office/README.md`.
+The office server now runs the stages itself (`office/pipeline.js`) after the manager creates a project; gates are answered by the owner in the office (buttons or typed `موافق P-001`). Skill installs go through `office/skills.js`. Details: `office/README.md`.

@@ -1,6 +1,6 @@
 'use strict';
-// Runs the /company pipeline inside the office server: one employee per stage through the local claude CLI
-// (write access only inside projects/<ID>/, no shell), status.json and log.md kept like the /company skill,
+// Runs the project pipeline inside the office server: one employee per stage through the local claude CLI
+// (write access only inside projects/<ID>/, no shell), status.json and log.md kept as before,
 // one retry per stage, review/QA fix loops, progress in team chat, and owner gates.
 // A gate (quote, prototype, launch, invoice, anything an employee flags) opens only through approve(),
 // which the server calls for the owner's own UI click or his own typed words. Nothing here sends,

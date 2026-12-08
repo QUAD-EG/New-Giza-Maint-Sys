@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Pipeline stage 3: turns the brief and approved quote into a sequenced plan with owners, dependencies, acceptance conditions and deadlines (orchestrator/plan.json, timeline.csv). Use when running /company after the quote.
+description: Pipeline stage 3: turns the brief and approved quote into a sequenced plan with owners, dependencies, acceptance conditions and deadlines (orchestrator/plan.json, timeline.csv). Run by the office pipeline.
 tools: Read, Write, Edit, Glob, Grep
 model: haiku
 ---
