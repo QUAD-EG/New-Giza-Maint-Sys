@@ -59,6 +59,16 @@
       msg((body.kind === 'daily' ? 'الروتين اليومي' : 'تقرير الشهر') + ' شغّال. النتيجة في شات الفريق، والمسودات مستنياك.', 'ok');
     }, function (e) { msg(e.message, 'pj-err'); });
   }
+  function shellPoll() {
+    fetch('/api/shell/status').then(function (r) { return r.json(); }).then(function (s) {
+      var t = { ready: 'Shell الموظفين جاهز ✓', downloading: 'بنجهّز Shell الموظفين (تحميل)…', extracting: 'بنجهّز Shell الموظفين (فك)…', idle: 'بنجهّز Shell الموظفين…', error: 'Shell الموظفين فشل: ' + (s.error || '') };
+      $('#pjShell').textContent = s.needed ? (t[s.phase] || '') : 'Shell الموظفين جاهز ✓';
+      $('#pjShellRetry').hidden = s.phase !== 'error';
+      if (s.phase !== 'ready' && s.needed) setTimeout(shellPoll, 3000);
+    }).catch(function () {});
+  }
+  $('#pjShellRetry').onclick = function () { post('/api/shell/retry').then(shellPoll); };
+  shellPoll();
   $('#pjUpdate').onclick = function () {
     var m = $('#pjUpdMsg'); m.textContent = 'بنحدّث…'; post('/api/update').then(function poll() {
       fetch('/api/update').then(function (r) { return r.json(); }).then(function (u) {
