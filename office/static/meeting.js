@@ -33,6 +33,16 @@
         it.append(el('strong', null, m.title || 'بدون عنوان'), el('span', 'mt-badge' + (open ? ' live' : ''), open ? 'شغال' : 'خلص'),
           el('small', null, (d && !isNaN(d) ? d.toLocaleString('ar-EG') : '') + ' · ' + (m.attendees || []).map(nameOf).join('، ')));
         it.onclick = function () { openMeeting(m.id); };
+        var x = el('span', 'mt-del', '✕'); x.title = 'حذف'; x.setAttribute('role', 'button');
+        x.onclick = function (e) {
+          e.stopPropagation();
+          if (!x.classList.contains('ask')) { x.classList.add('ask'); x.textContent = 'تأكيد الحذف؟'; setTimeout(function () { x.classList.remove('ask'); x.textContent = '✕'; }, 3000); return; }
+          fetch('/api/meetings/' + encodeURIComponent(m.id), { method: 'DELETE' }).then(function () {
+            if (cur && cur.id === m.id) { cur = null; if (chat) { chat.stop(); chat = null; } $('mtRoom').hidden = true; $('mtEmpty').hidden = false; }
+            loadList();
+          });
+        };
+        it.append(x);
         box.append(it);
       });
     }).catch(function () { box.textContent = 'تعذّر تحميل الاجتماعات.'; });

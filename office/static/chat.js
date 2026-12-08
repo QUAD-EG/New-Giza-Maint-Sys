@@ -146,7 +146,13 @@
           fetch('/api/manager/tasks/' + encodeURIComponent(t.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: sel.value }) })
             .then(loadTasks, loadTasks);
         };
-        it.append(sel); box.append(it);
+        it.append(sel);
+        var x = el('button', { 'class': 'task-del', type: 'button', title: 'حذف' }, '✕');
+        x.onclick = function () {
+          if (x.textContent === '✕') { x.textContent = 'تأكيد الحذف؟'; setTimeout(function () { x.textContent = '✕'; }, 3000); return; }
+          fetch('/api/manager/tasks/' + encodeURIComponent(t.id), { method: 'DELETE' }).then(loadTasks, loadTasks);
+        };
+        it.append(x); box.append(it);
       });
     }).catch(function () { box.textContent = 'تعذّر تحميل المهام.'; });
   }

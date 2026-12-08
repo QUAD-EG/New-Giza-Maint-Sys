@@ -178,3 +178,6 @@ section[hidden]{display:none!important}
 #mgrChat .chat-list,#teamChat .chat-list{flex:1;height:auto;min-height:140px}
 #mgrTasks{max-height:30%;overflow:auto}
 #dock .cnt.zero{display:none}
+
+.mt-del,.task-del{align-self:flex-end;font-size:11px;color:#b91c1c;background:none;border:0;cursor:pointer;padding:0 4px}
+.mt-del.ask{font-weight:700}
