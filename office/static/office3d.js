@@ -14,15 +14,11 @@ let renderer, scene, camera, controls, world, brain, clock = new THREE.Clock();
 let inited = false, failed = false, running = false, top = false, anim = null, T = 0;
 let data = new Map(), timer = null, selected = null, loadingData = false, dataErr = false;
 let assetsState = 'idle', assetsErr = '', people = new Map(), roomPick = [], personPick = [];
-let demo = false, demoTouched = false, demoSt = new Map(), demoClock = 0, meetingOn = false, pendingMeeting = null;
+let meetingOn = false, pendingMeeting = null;
 
 $('o3Legend').innerHTML = Object.values(ST).map(([n, c]) => `<li><i style="background:${c}"></i>${n}</li>`).join('');
 
 // extra toolbar buttons
-const bar = viewBtn.parentElement;
-const meetBtn = Object.assign(document.createElement('button'), { id: 'o3Meet', type: 'button', textContent: 'ابدأ اجتماع تجريبي' });
-const demoBtn = Object.assign(document.createElement('button'), { id: 'o3Demo', type: 'button', textContent: 'حياة المكتب (تجريبي)' });
-demoBtn.setAttribute('aria-pressed', 'false'); viewBtn.after(meetBtn, demoBtn);
 
 function showState(msg, retry) {
   if (!msg) { stateEl.hidden = true; return; }
@@ -107,7 +103,7 @@ function toggleView() {
 viewBtn.addEventListener('click', () => { if (camera) toggleView(); });
 
 // ---- statuses (real or simulated) ----
-const view = (id) => { const a = data.get(id) || { id }; return demo ? { ...a, status: demoSt.get(id) || 'idle' } : a; };
+const view = (id) => data.get(id) || { id };
 function applyData(force) {
   if (!people.size) return;
   const m = new Map();
@@ -116,25 +112,8 @@ function applyData(force) {
   data.forEach((a, id) => { if (window.OfficeChat) window.OfficeChat.titles[id] = a.title_ar || id; });
   if (selected) fillPanel(selected);
 }
-function demoInit() {
-  demoSt = new Map(); const ids = [...LAYOUT.keys()]; ids.forEach((id) => demoSt.set(id, 'idle'));
-  ids.sort(() => Math.random() - 0.5).slice(0, 4).forEach((id) => demoSt.set(id, 'in_progress'));
-}
-function demoTick() {
-  const ids = [...LAYOUT.keys()], id = ids[(Math.random() * ids.length) | 0], s = demoSt.get(id), r = Math.random();
-  if (s === 'in_progress') {
-    if (r < 0.6) { demoSt.set(id, 'done'); const n = PIPELINE[PIPELINE.indexOf(id) + 1]; if (n && demoSt.get(n) === 'idle') demoSt.set(n, 'in_progress'); }
-    else demoSt.set(id, r < 0.8 ? 'needs_approval' : 'failed');
-  } else if (s === 'idle') demoSt.set(id, 'in_progress');
-  else if (s === 'done') demoSt.set(id, r < 0.5 ? 'idle' : 'in_progress');
-  else demoSt.set(id, 'in_progress');
-  applyData();
-}
-function setDemo(on) { demo = on; if (on) { demoInit(); demoClock = 0; } demoBtn.setAttribute('aria-pressed', String(on)); demoBtn.textContent = on ? 'حياة المكتب: شغّالة' : 'حياة المكتب (تجريبي)'; applyData(); }
-demoBtn.addEventListener('click', () => { demoTouched = true; setDemo(!demo); });
-
-// ---- meetings ----
-function setMeeting(on) { meetingOn = on; meetBtn.textContent = on ? 'إنهاء الاجتماع' : 'ابدأ اجتماع تجريبي'; meetBtn.setAttribute('aria-pressed', String(on)); }
+// ---- meetings (driven by the real meeting flow, no simulated meetings) ----
+function setMeeting(on) { meetingOn = on; }
 window.office3dMeeting = (ids) => {
   ids = Array.isArray(ids) ? ids : []; setMeeting(true);
   if (brain) brain.startMeeting(ids); else pendingMeeting = ids;
@@ -149,16 +128,11 @@ window.office3dMeetingSpeak = (id) => {
   } catch (e) { /* keep meeting playback safe */ }
 };
 window.office3dEndMeeting = () => { setMeeting(false); pendingMeeting = null; if (brain) brain.endMeeting(); };
-meetBtn.addEventListener('click', () => {
-  if (meetingOn) return window.office3dEndMeeting();
-  const ids = [...LAYOUT.keys()].sort(() => Math.random() - 0.5).slice(0, 5); window.office3dMeeting(ids);
-});
 
 function frame() {
   if (!running) return; requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.1); T += dt;
   if (brain) { brain.update(dt); people.forEach((p) => p.update(dt, T)); }
-  if (demo && (demoClock += dt) > TUNE.demoPeriod) { demoClock = 0; demoTick(); }
   if (anim) {
     const f = Math.min(1, (performance.now() - anim.t0) / CAMERA.animMs), e = f * f * (3 - 2 * f);
     camera.position.lerpVectors(anim.p0, anim.v.pos, e); controls.target.lerpVectors(anim.t0v, anim.v.tgt, e); if (f >= 1) anim = null;
@@ -175,7 +149,6 @@ async function load() {
     if (!r.ok) throw new Error(r.status);
     const list = await r.json(); if (!Array.isArray(list)) throw new Error('bad');
     data = new Map(list.map((a) => [a.id, a])); dataErr = false;
-    if (!demoTouched) { const allIdle = list.every((a) => !a.status || a.status === 'idle'); if (allIdle !== demo) setDemo(allIdle); }
     applyData();
   } catch (e) { dataErr = true; }
   finally { loadingData = false; refreshState(); }
