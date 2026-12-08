@@ -41,6 +41,17 @@ function probe(url, timeoutMs) {
   });
 }
 
+function busy() {
+  return new Promise((resolve) => {
+    const req = http.get(`${BASE_URL}/api/active`, { timeout: 3000 }, (res) => {
+      let b = ''; res.on('data', (c) => { b += c; });
+      res.on('end', () => { try { resolve(JSON.parse(b).busy === true); } catch (_) { resolve(false); } });
+    });
+    req.on('timeout', () => { req.destroy(); resolve(false); });
+    req.on('error', () => resolve(false));
+  });
+}
+
 function findBrowser() {
   const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
   const pf = process.env.ProgramFiles || 'C:\\Program Files';
@@ -206,7 +217,11 @@ async function main() {
     await sleep(1000);
     missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
   }
-  log('browser window closed; stopping server');
+  log('browser window closed');
+  // A project may still be running in the background: keep the server until it is idle (max 6 hours).
+  const until = Date.now() + 6 * 3600 * 1000;
+  while (!serverExited && Date.now() < until && await busy()) await sleep(15000);
+  log('stopping server');
   await shutdown(0);
 }
 

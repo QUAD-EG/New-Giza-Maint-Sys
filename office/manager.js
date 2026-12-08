@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WEB_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
-const ACTION_TYPES = ['create_project', 'create_meeting', 'assign_task', 'set_task_status', 'post_team', 'end_meeting'];
+const ACTION_TYPES = ['create_project', 'start_project', 'create_meeting', 'assign_task', 'set_task_status', 'post_team', 'end_meeting', 'install_skill', 'remove_skill'];
 const TASK_STATUS = ['open', 'doing', 'done'];
 // Same screening as /company: forbidden work is refused before any project folder is created.
 const FORBIDDEN_RE = /forex|فوركس|trading|تداول|\bcfd\b|crypto|كريبتو|casino|كازينو|قمار|مراهن|betting|lottery|يانصيب|\briba\b|ربا|خمر|alcohol|pork|لحم خنزير|adult|إباحي/i;
@@ -37,6 +37,8 @@ function splitActions(raw) {
 
 function createManager(deps) {
   const { DATA, PROJECTS, iso, runOnce, agentIds, agentInfo, chatRead, chatAppend, say, projectList } = deps;
+  const pipeline = () => deps.pipeline || null; // wired by the server after construction
+  const skills = () => deps.skills || null;
   const meetPath = (id) => path.join(DATA, 'meetings', id + '.json');
   const chName = (id) => 'meet-' + id;
   const tasksPath = () => path.join(DATA, 'manager-tasks.json');
@@ -146,7 +148,7 @@ function createManager(deps) {
     const at = iso();
     fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'input', 'request.txt'), req + '\n');
-    fs.writeFileSync(path.join(dir, 'log.md'), `# ${id}${txt(title, 120) ? ' - ' + txt(title, 120) : ''}\n\nmode: live\n\n${at} | manager | queued | اتسجل من شات المدير، مستني تشغيل /company\n`);
+    fs.writeFileSync(path.join(dir, 'log.md'), `# ${id}${txt(title, 120) ? ' - ' + txt(title, 120) : ''}\n\nmode: live\n\n${at} | manager | queued | اتسجل من شات المدير\n`);
     fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ project_id: id, created_at: at, mode: 'live', current_stage: null, state: 'queued', stages: [], pending_approval: null }, null, 2) + '\n');
     return { ok: true, id };
   }
@@ -173,9 +175,14 @@ function createManager(deps) {
       'Reply in Egyptian Arabic, short (1-5 sentences). Understand what he asks and do it inside the company: create a project from what you discussed, open a meeting, assign or follow up tasks, post to the team, close a meeting with minutes.',
       'You may research on the web with WebSearch/WebFetch when it helps. You may NOT send or publish anything, post on social media, spend money, or create accounts: for those say you need his explicit go-ahead in words.',
       'Refuse and say why any forbidden work (trading or forex, gambling, riba, alcohol, pork, adult content, anything against Islam).',
+      'create_project starts the full company pipeline by itself (intake, quote, plan, design, code, review, QA, devops, drafts). It stops only at owner gates (quote, prototype, launch, invoice, review problems) that Amr answers himself in "في انتظارك" or by typing "موافق P-001" / "ارفض P-001" / "عدل P-001: ..." in this chat. You can never approve, reject or edit a gate yourself: tell him exactly that sentence when something waits.',
+      'install_skill: only when Amr asks for a capability that a public skill gives, after you found its SKILL.md on GitHub (https raw/blob link ending in SKILL.md). The server checks and logs it; never invent URLs.',
       'You do not write files yourself. The server runs the internal actions you list. Only include the block when he asked for internal work. End your reply with ONE block exactly like this:',
       '```actions',
       '[{"type":"create_project","title":"...","request":"full brief"},',
+      ' {"type":"start_project","id":"P-001"},',
+      ' {"type":"install_skill","url":"https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>/SKILL.md","name":"optional-slug"},',
+      ' {"type":"remove_skill","name":"slug"},',
       ' {"type":"create_meeting","title":"...","attendees":["backend","qa"]},',
       ' {"type":"assign_task","owner":"backend","task":"...","project":"P-001","due":"2026-12-12"},',
       ' {"type":"set_task_status","id":"<task id>","status":"done"},',
@@ -192,7 +199,31 @@ function createManager(deps) {
     try {
       if (a.type === 'create_project') {
         const r = createProject(a.request, a.title);
-        return r.ok ? `✔ اتسجل مشروع ${r.id}. مستني تشغيل /company عشان يبدأ` : '✖ ' + r.err;
+        if (!r.ok) return '✖ ' + r.err;
+        const p = pipeline(), st = p ? p.start(r.id) : { ok: false, err: 'التشغيل مش متوصّل' };
+        return st.ok ? `✔ اتسجل مشروع ${r.id} وبدأ يشتغل. هتلاقي التقدم في شات الفريق، والموافقات في "في انتظارك"`
+          : `✔ اتسجل مشروع ${r.id} بس ما بدأش: ${st.err}`;
+      }
+      if (a.type === 'start_project') {
+        if (!/^P-\d+$/.test(a.id || '')) return '✖ رقم المشروع غلط';
+        const p = pipeline();
+        const st = p ? p.start(a.id) : { ok: false, err: 'التشغيل مش متوصّل' };
+        return st.ok ? `✔ ${a.id} شغّال` : '✖ ' + st.err;
+      }
+      if (a.type === 'install_skill') {
+        const k = skills();
+        if (!k) return '✖ تثبيت الـ skills مش متاح';
+        const r = await k.install(a.url, a.name);
+        const line = r.ok ? `✔ اتثبّت skill "${r.name}" (${r.bytes} بايت، ${r.sha256}) من ${String(a.url).slice(0, 200)}` : `✖ الـ skill ما اتثبّتش: ${r.err}`;
+        say(line);
+        return line;
+      }
+      if (a.type === 'remove_skill') {
+        const k = skills();
+        if (!k) return '✖ مش متاح';
+        const r = k.remove(a.name);
+        if (r.ok) say(`اتشال skill "${r.name}"`);
+        return r.ok ? `✔ اتشال skill "${r.name}"` : '✖ ' + r.err;
       }
       if (a.type === 'create_meeting') {
         const r = createMeeting(a.title, a.attendees);
@@ -233,7 +264,9 @@ function createManager(deps) {
     const meetings = files.map((f) => readMeeting(f.slice(0, -5))).filter((m) => m && m.status === 'open')
       .map((m) => `${m.id}: ${m.title}`).join('\n') || 'مفيش اجتماعات مفتوحة';
     const tasks = listTasks().filter((t) => t.status !== 'done').slice(-20).map((t) => `${t.id}: ${t.owner} - ${t.task} [${t.status}]`).join('\n') || 'مفيش مهام مفتوحة';
-    const ctx = `Projects:\n${projects}\n\nOpen meetings (use id for end_meeting):\n${meetings}\n\nOpen tasks (use id for set_task_status):\n${tasks}`;
+    let gates = '';
+    try { gates = (pipeline() ? pipeline().waitingItems() : []).map((w) => `${w.project}: ${w.stage} - ${w.approval_reason || ''}`).join('\n'); } catch { /* none */ }
+    const ctx = `Waiting for Amr's decision (only he can answer):\n${gates || 'none'}\n\nProjects:\n${projects}\n\nOpen meetings (use id for end_meeting):\n${meetings}\n\nOpen tasks (use id for set_task_status):\n${tasks}`;
     const r = await runOnce(managerPrompt(agentIds(), ctx), { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 10 });
     if (!r.ok) return r.err;
     const { body, actions, bad } = splitActions(r.text);
@@ -246,6 +279,7 @@ function createManager(deps) {
   return {
     readMeeting, createMeeting, replyMeeting, endMeeting, replyManager, createProject,
     listTasks, setTaskStatus, splitActions, execAction, nextProjectId,
+    wire: (x) => Object.assign(deps, x),
   };
 }
 

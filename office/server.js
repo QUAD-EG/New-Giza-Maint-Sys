@@ -188,7 +188,12 @@ function normStages(st) {
   if (isObj(st)) {
     for (const [k, v] of Object.entries(st)) out[k] = str(isObj(v) ? v.status : v);
   } else if (Array.isArray(st)) {
-    for (const v of st) if (isObj(v) && (v.agent || v.name)) out[String(v.agent || v.name)] = str(v.status);
+    const rank = ['needs_approval', 'failed', 'running', 'in_progress', 'pending', 'skipped', 'done'];
+    for (const v of st) {
+      if (!isObj(v) || !(v.agent || v.name)) continue;
+      const k = String(v.agent || v.name).split(':')[0], nv = str(v.status);
+      if (!(k in out) || rank.indexOf(nv) < rank.indexOf(out[k])) out[k] = nv;
+    }
   }
   return out;
 }
@@ -203,7 +208,8 @@ function projects() {
     try { const j = readJson(path.join(d, 'status.json')); if (isObj(j)) s = j; } catch { /* ignore */ }
     let title = null;
     try { title = [...readText(path.join(d, 'input', 'request.txt'))].slice(0, 80).join('') || null; } catch { /* ignore */ }
-    return { id: n, state: s.state || 'unknown', current_stage: s.current_stage ?? null, title, stages: normStages(s.stages) };
+    const pa = isObj(s.pending_approval) ? { stage: s.pending_approval.stage, reason: s.pending_approval.reason || null } : null;
+    return { id: n, state: s.state || 'unknown', current_stage: s.current_stage ?? null, title, stages: normStages(s.stages), pending: pa };
   });
 }
 
@@ -323,7 +329,7 @@ function queueReply(ch) {
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
 // Build runs may write files, but only inside the project folder passed as cwd (no shell).
-function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12 } = {}) {
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false } = {}) {
   return new Promise((resolve) => {
     const bin = findClaude();
     if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
@@ -331,7 +337,7 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     const denied = write ? 'Bash,PowerShell,NotebookEdit,Agent,Task' : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
-      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', 'text'];
+      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', json ? 'json' : 'text'];
     const cmd = /\.cmd$/i.test(bin);
     let child;
     try {
@@ -349,6 +355,12 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     child.on('error', (e) => { clearTimeout(timer); end({ ok: false, err: 'spawn failed: ' + e.message }); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      if (json) { // agent runs: read the answer and token usage from the JSON result; a stage is judged by its stage.json
+        let o = null; try { o = JSON.parse(out); } catch { /* not json */ }
+        const u = o && o.usage ? (o.usage.input_tokens || 0) + (o.usage.output_tokens || 0) + (o.usage.cache_creation_input_tokens || 0) : null;
+        if (code === 0) return end({ ok: true, text: o && typeof o.result === 'string' ? o.result : out.trim(), tokens: u });
+        return end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : ''), tokens: u });
+      }
       if (code === 0 && out.trim()) return end({ ok: true, text: out.trim() });
       end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : '') });
     });
@@ -372,11 +384,32 @@ function say(text) {
 const plans = require('./plans.js').createPlans({ DATA, iso, runOnce, agentBody, say });
 const builds = require('./build.js').createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans });
 const testRuns = require('./testrun.js').createTestRuns({ ROOT });
+const { FORBIDDEN_RE } = require('./manager.js');
 const manager = require('./manager.js').createManager({
   DATA, PROJECTS, iso, runOnce, agentIds: () => agentIds(),
   agentInfo: () => agents().map((a) => ({ id: a.id, title: a.title_ar || a.id })),
   chatRead, chatAppend, say, projectList: () => projects(),
 });
+
+// Pipeline: the office runs the /company stages itself (write access only inside projects/<ID>/).
+const pipeline = require('./pipeline.js').createPipeline({
+  PROJECTS, DATA, iso, agentBody, say, chatAppend, chatRead, forbidden: FORBIDDEN_RE,
+  pricingFile: PRICING,
+  runAgent: (prompt, o) => runOnce(prompt, Object.assign({}, o, { write: true, json: true })),
+});
+const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
+manager.wire({ pipeline, skills });
+const { parseDecision } = require('./pipeline.js');
+
+// The owner's own typed words in the manager chat can answer a gate: "موافق P-001", "ارفض P-001", "عدل P-001: ...".
+// Parsed here, never by a model, and only for messages written as from=owner.
+function ownerDecision(text) {
+  const dcs = parseDecision(text);
+  if (!dcs) return false;
+  const r = pipeline.approve(dcs.id, dcs.action, dcs.note, 'manager-chat');
+  chatAppend('manager', 'system', r.ok ? `✔ ${dcs.id}: ${dcs.action === 'approve' ? 'اتوافق وبنكمّل' : dcs.action === 'reject' ? 'اترفض' : 'التعديل اتبعت'}` : '✖ ' + r.err);
+  return true;
+}
 
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
@@ -470,7 +503,12 @@ function handle(req, res) {
     if (urlPath === '/api/pricing') {
       try { return send(res, 200, readJson(PRICING)); } catch (e) { return send(res, 500, { errors: [`cannot read pricing: ${e.message}`] }); }
     }
-    if (urlPath === '/api/waiting') return send(res, 200, waiting(query.split('&').includes('scope=all')));
+    if (urlPath === '/api/waiting') {
+      const mine = pipeline.waitingItems(), owned = new Set(mine.map((w) => w.project));
+      return send(res, 200, waiting(query.split('&').includes('scope=all')).filter((w) => !owned.has(w.project)).concat(mine));
+    }
+    if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() });
+    if (urlPath === '/api/skills') return send(res, 200, skills.list());
     if (urlPath === '/api/agents') return send(res, 200, agents());
     if (urlPath === '/api/projects') return send(res, 200, projects());
     if (urlPath === '/api/meetings') return send(res, 200, meetings());
@@ -565,6 +603,22 @@ function handle(req, res) {
     });
   }
 
+  if (method === 'POST' && urlPath === '/api/projects/new') {
+    return readBody(req, res, (data) => {
+      const r = manager.createProject(isObj(data) ? data.request : '', isObj(data) ? data.title : '');
+      if (!r.ok) return send(res, 400, { errors: [r.err] });
+      const st = pipeline.start(r.id);
+      send(res, 200, { id: r.id, started: st.ok, note: st.ok ? null : st.err });
+    });
+  }
+  const pm = /^\/api\/projects\/(P-\d+)\/(start|decision)$/.exec(urlPath);
+  if (method === 'POST' && pm) {
+    return readBody(req, res, (data) => {
+      const r = pm[2] === 'start' ? pipeline.start(pm[1]) : pipeline.approve(pm[1], isObj(data) ? data.action : '', isObj(data) ? data.text : '', 'office-ui');
+      send(res, r.ok ? 200 : r.code || 400, r.ok ? r : { errors: [r.err] });
+    });
+  }
+
   if (method === 'POST' && /^\/api\/meetings\/[0-9A-Za-z]+\/end$/.test(urlPath)) {
     manager.endMeeting(urlPath.split('/')[3]).then((r) => (r.ok ? send(res, 200, r.meeting) : send(res, r.code || 400, { errors: [r.err] })))
       .catch((e) => send(res, 500, { errors: [e.message] }));
@@ -579,6 +633,7 @@ function handle(req, res) {
       try {
         const [result, errs] = ch === null ? meetingPost(data) : chatPost(ch, data);
         if (errs) send(res, 400, { errors: errs }); else send(res, 200, result);
+        if (!errs && ch === 'manager' && result.from === 'owner' && ownerDecision(result.text)) return;
         if (!errs && ch !== null && result.from === 'owner') queueReply(ch);
       } catch (e) { send(res, 500, { errors: [`write failed: ${e.message}`] }); }
     });
@@ -628,17 +683,17 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'chatfix-2026-12-06-4'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'pipeline-2026-12-08-1'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
-}).listen(port, '127.0.0.1', () => console.log(`Serving on http://127.0.0.1:${port}`));
+}).listen(port, '127.0.0.1', () => { console.log(`Serving on http://127.0.0.1:${port}`); setTimeout(() => { try { pipeline.resumeAll(); } catch (e) { logClaude('resumeAll: ' + e.message); } }, 1500); });
 
 // Lifecycle: the office tab pings every few seconds. Once a tab has pinged and then goes silent
 // for 20 s (tab or window closed), the server exits. Opening the office starts it again.
 let lastPing = Date.now(), pinged = false;
 setInterval(() => {
-  if (pinged && Date.now() - lastPing > 20000) {
+  if (pinged && Date.now() - lastPing > 20000 && !pipeline.anyRunning()) {
     console.log('office tab closed; stopping server');
     process.exit(0);
   }
