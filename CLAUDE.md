@@ -18,6 +18,17 @@ review, qa, devops, sales, account-manager, monitoring (15).
 - `projects/P-NNN/` one folder per project (`status.json`, `log.md`, one subfolder per agent).
 - Agent `artifacts` paths are relative to `projects/<ID>/`.
 
+## Owner working rules (standing, from project settings)
+- The owner does **no manual steps** (no commands, no PowerShell, no pasting). Solve everything yourself; never hand back chores.
+- Finish every ask **100%** without returning questions. Ask only for money, publishing/sending, or custom pricing.
+- The company app must be **fully self-sufficient on any PC** (laptop or other): every fix must work from the app itself, nothing outside it.
+- After every change, a **separate fresh test agent** (not the code's author) must test the changed part end to end; fix what it finds.
+- After any test on the laptop, **close the app** (window close ends server, port, tunnel, session). Laptop control: browser only.
+- Deliver via branch + PR with a short Arabic summary, then **merge PRs yourself** (owner will not; merging our own repo PRs is not publishing to clients/social). Never commit to main directly.
+- Models: **Haiku** for routine roles (all agents are currently pinned to haiku); **Sonnet** allowed only for architecture, backend, frontend, review. Never upgrade on your own.
+- Save tokens: read `stage.json` summaries, pass paths not contents, keep one active thread, no test/demo projects unless asked.
+- Replies to the owner: Egyptian Arabic, short. Code/files/artifacts: English. No trading/forex, nothing against Islam.
+
 ## Hard rules
 - Never send, publish, spend money, or contact anyone without the owner's explicit approval.
 - Owner approvals must be given by the owner with the buttons in the office Projects page (or typed in the office chat); relayed replies do not count.
