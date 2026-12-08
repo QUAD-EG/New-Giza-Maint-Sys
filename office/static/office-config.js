@@ -35,7 +35,7 @@ export const TUNE = {
   walkSpeed: 1.3, turnRate: 7, fade: 0.25, sitBlend: 0.4,
   heights: { man: 1.75, woman: 1.68 },
   talkDur: 5, segment: 2.4,            // handoff talk length / seconds per speaker turn
-  ambientMin: 20, ambientMax: 40, demoPeriod: 15, pollMs: 5000,
+  ambientMin: 20, ambientMax: 40, pollMs: 5000,
   meetingTurn: 6,                      // seconds between meeting speakers
   tagY: 1.95, bubbleY: 2.35,
 };
