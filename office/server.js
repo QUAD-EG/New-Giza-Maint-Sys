@@ -405,7 +405,7 @@ function guardSettings() {
 }
 // Model an employee asked for in .claude/agents/<role>.md frontmatter (haiku or sonnet only).
 function agentModel(role) {
-  try { const m = /^model:\s*(\w+)/m.exec((/^---\n([\s\S]*?)\n---/.exec(readText(path.join(AGENTS_DIR(), role + '.md'))) || [])[1] || ''); return m && MODELS.includes(m[1]) ? m[1] : 'haiku'; } catch { return 'haiku'; }
+  try { const m = /^model:\s*(\w+)/m.exec((/^---\r?\n([\s\S]*?)\r?\n---/.exec(readText(path.join(AGENTS_DIR(), role + '.md'))) || [])[1] || ''); return m && MODELS.includes(m[1]) ? m[1] : 'haiku'; } catch { return 'haiku'; }
 }
 // Build runs may write files inside the project folder passed as cwd; only code/test employees get Bash (never PowerShell).
 function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false, web = false, model = 'haiku', guard = null } = {}) {
@@ -455,7 +455,7 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
 function agentBody(role) {
   try {
     const raw = readText(path.join(AGENTS_DIR(), role + '.md'));
-    const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
+    const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
     return (fm ? fm[2] : raw).trim();
   } catch { return 'You are the ' + role + ' employee of QUAD.'; }
 }

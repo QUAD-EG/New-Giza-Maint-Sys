@@ -88,3 +88,18 @@ Summary (`office/README.md` covers the core features; the mobile/tunnel/update d
 - **Chat/meetings**: manager chat with whitelisted actions, meetings with minutes, voice (ar-EG).
 - **Open item**: PR #26 is merged but **not yet synced to the laptop** `D:\quad\Quad Claude` (laptop Claude app was closed). Next: sync via the in-app Update, then test and close the app.
 - Not verified live: real `claude` agent runs on the laptop end to end.
+
+## 11. Live E2E smoke test on Windows (repeatable, minimal P-NNN run)
+Run after any pipeline/agent/security change, on the laptop, from the office app only (no commands). Close the app at the end.
+1. Open the office (desktop QUAD icon). Confirm Claude is signed in (in-app) and the Projects page shows no old test projects.
+2. Header check: open DevTools is not needed; the page must load with no blank screen (CSP blocks nothing needed: 3D office, chat, projects, mobile window all render).
+3. Token store: in-app Update → sign in with GitHub if asked. `office/data/github-token` must start with `dpapi:` (not a plain token). If it does not, DPAPI/PowerShell failed and it fell back to the owner-only file: report it.
+4. Manager chat: ask for one tiny project ("صفحة واحدة ثابتة تعرض اسم الشركة"). A `P-NNN` appears (queued → running). Do not use forex/forbidden topics.
+5. Gates, in order: `finance:quote` → approve in "في انتظارك" (price is the owner's) → `uiux` prototype gate → `sales`/launch gate → `finance:invoice`. Nothing past a gate runs before the buttons are pressed.
+6. During the run check: `projects/P-NNN/input/pricing.public.json` exists and has no `min_price`; sales/account-manager outputs mention no floor; `intake/brief.json` exists.
+7. Stage evidence: every employee wrote its own `stage.json`; UNVERIFIED items are listed, none is shown as PASS; if review/qa loops ran, total fix rounds ≤ 3.
+8. After monitoring: if `monitoring/skill-proposals.json` has rules, a "skills" gate appears; `skills/` is unchanged until the owner presses approve; reject still finishes the project.
+9. `company/metrics.jsonl` has exactly one line for P-NNN (review/qa counts, fix loops).
+10. Close the app window: server, port, tunnel and session end (`/api/quit`); verify the window and port are gone.
+Record the result (pass/fail per step, what could not be verified) in the project `log.md` (append only).
+Automated checks that must be green first: `node office/check-syntax.js` and `node --test office/test/*.test.js` (also run by CI on ubuntu + windows, Node 22).
