@@ -252,14 +252,14 @@ function failReason(d, st) {
 
 function statusOf(n, d, s, pa) {
   const state = s.state || 'unknown';
-  if (state === 'done') return { kind: 'done', reason_ar: 'المشروع خلص' };
+  if (state === 'done') return { kind: 'done', reason_ar: 'كل المراحل اتنفّذت' };
   if (state === 'waiting_approval' || state === 'needs_approval') return { kind: 'waiting', reason_ar: (pa && (pa.reason || pa.summary_ar)) || 'مستني موافقتك' };
   if (state === 'failed') return { kind: 'failed', reason_ar: failReason(d, s.stages) };
   if (state === 'running') {
     if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: 'الموظفين شغّالين دلوقتي' };
     return { kind: 'stopped', reason_ar: 'الشغل وقف في النص (غالبًا المكتب اتقفل). دوس كمّل' };
   }
-  return { kind: 'queued', reason_ar: 'لسه ما بدأش' };
+  return { kind: 'queued', reason_ar: 'دوس ابدأ لما تحب' };
 }
 
 function projects() {
