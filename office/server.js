@@ -260,7 +260,7 @@ function statusOf(n, d, s, pa) {
   if (state === 'waiting_approval' || state === 'needs_approval') return { kind: 'waiting', reason_ar: (pa && (pa.reason || pa.summary_ar)) || 'مستني موافقتك' };
   if (state === 'failed') return { kind: 'failed', reason_ar: failReason(d, s.stages) };
   if (state === 'running') {
-    if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: 'الموظفين شغّالين دلوقتي' };
+    if (pipeline.isRunning(n)) return { kind: 'running', reason_ar: s.repairing ? `بيتصلّح بواسطة مسؤول المراقبة والتحسين (${s.repairing.stage}، محاولة ${s.repairing.attempt}/${s.repairing.max})` : 'الموظفين شغّالين دلوقتي' };
     return { kind: 'stopped', reason_ar: 'الشغل وقف في النص (غالبًا المكتب اتقفل). دوس كمّل' };
   }
   return { kind: 'queued', reason_ar: 'دوس ابدأ لما تحب' };
@@ -357,9 +357,11 @@ function logClaude(line) {
 }
 
 // Env for the CLI: drop variables that make it think it runs nested inside another Claude Code / SDK host.
+const gitshell = require('./gitshell.js')({ dataDir: DATA, log: (m) => logClaude(m) });
 function childEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_SDK)/i.test(k) || /^ANTHROPIC_MODEL$/i.test(k)) delete env[k];
+  const gb = gitshell.bashPath(); if (gb) env.CLAUDE_CODE_GIT_BASH_PATH = gb; // set after the CLAUDE_CODE_ strip above
   return env;
 }
 
@@ -391,12 +393,15 @@ function queueReply(ch) {
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
 // Build runs may write files inside the project folder passed as cwd; only code/test employees get Bash (never PowerShell).
-function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false } = {}) {
+function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cwd = ROOT, maxTurns = 12, json = false, shell = false, web = false } = {}) {
   return new Promise((resolve) => {
     const bin = findClaude();
     if (!bin) return resolve({ ok: false, err: 'claude CLI not found on this computer' });
+    if (shell && gitshell.status().needed && !gitshell.bashPath()) {
+      return Promise.resolve(gitshell.ensure()).then(() => (gitshell.bashPath() ? resolve(runOnce(prompt, { tools, timeoutMs, write, cwd, maxTurns, json, shell, web })) : resolve({ ok: false, err: 'Git Bash مش جاهز: ' + (gitshell.status().error || 'بيتجهّز') })));
+    }
     const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh'].map((c) => `Bash(${c}:*)`).join(',');
-    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') : tools;
+    const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',Bash' : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
     const denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
@@ -632,6 +637,7 @@ function handle(req, res) {
     }
     if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() || Boolean(routineBusy.v), lastPing: pinged ? lastPing : 0, loads: pageLoads });
     if (urlPath === '/api/routine') return send(res, 200, { running: routineBusy.v });
+    if (urlPath === '/api/shell/status') return send(res, 200, gitshell.status());
     if (urlPath === '/api/update') return send(res, 200, updater.status());
     if (urlPath === '/api/skills') return send(res, 200, skills.list());
     if (urlPath === '/api/agents') return send(res, 200, agents());
@@ -747,6 +753,7 @@ function handle(req, res) {
     });
   }
 
+  if (method === 'POST' && urlPath === '/api/shell/retry') { gitshell.retry(); return send(res, 202, gitshell.status()); }
   if (method === 'POST' && urlPath === '/api/update') { updater.run(); return send(res, 202, updater.status()); }
   if (method === 'POST' && urlPath === '/api/projects/new') {
     return readBody(req, res, (data) => {
@@ -847,7 +854,7 @@ const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }
-}).listen(port, '127.0.0.1', () => { console.log(`Serving on http://127.0.0.1:${port}`); setTimeout(() => { try { pipeline.resumeAll(); } catch (e) { logClaude('resumeAll: ' + e.message); } }, 1500); });
+}).listen(port, '127.0.0.1', () => { console.log(`Serving on http://127.0.0.1:${port}`); try { gitshell.ensure(); } catch (e) { logClaude('gitshell: ' + e.message); } setTimeout(() => { try { pipeline.resumeAll(); } catch (e) { logClaude('resumeAll: ' + e.message); } }, 1500); });
 
 // Lifecycle: the office tab pings every few seconds. Once a tab has pinged and then goes silent
 // for 150 s (tab or window closed; the launcher stops it at once), the server exits. Opening the office starts it again.
