@@ -8,7 +8,7 @@ const path = require('path');
 const WEB_TOOLS = 'Read,Glob,Grep,WebSearch,WebFetch';
 const ACTION_TYPES = ['create_project', 'start_project', 'create_meeting', 'assign_task', 'set_task_status', 'post_team', 'end_meeting', 'install_skill', 'remove_skill'];
 const TASK_STATUS = ['open', 'doing', 'done'];
-// Same screening as /company: forbidden work is refused before any project folder is created.
+// Same screening as the pipeline: forbidden work is refused before any project folder is created.
 const FORBIDDEN_RE = /forex|فوركس|trading|تداول|\bcfd\b|crypto|كريبتو|casino|كازينو|قمار|مراهن|betting|lottery|يانصيب|\briba\b|ربا|خمر|alcohol|pork|لحم خنزير|adult|إباحي/i;
 
 const idOk = (s) => typeof s === 'string' && /^[0-9A-Za-z]{1,40}$/.test(s);

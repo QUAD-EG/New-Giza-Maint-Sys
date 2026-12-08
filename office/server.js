@@ -198,6 +198,35 @@ function normStages(st) {
   return out;
 }
 
+const TEXT_EXT = /\.(json|md|csv|txt|html|yml|yaml)$/i;
+function stageFiles(dir, rel, out, depth) {
+  let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of ents) {
+    if (out.length >= 12) return;
+    if (e.isDirectory() && depth < 2 && e.name !== 'workspace' && e.name !== 'node_modules') stageFiles(path.join(dir, e.name), rel + e.name + '/', out, depth + 1);
+    else if (e.isFile() && TEXT_EXT.test(e.name) && e.name !== 'stage.json') out.push(rel + e.name);
+  }
+}
+function pendingInfo(n, d, pa) {
+  const names = [pa.stage].concat(Array.isArray(pa.also) ? pa.also : []);
+  const files = [], facts = [];
+  for (const nm of names) {
+    const a = String(nm || '');
+    if (!/^[a-z0-9-]+$/.test(a)) continue;
+    stageFiles(path.join(d, a), a + '/', files, 0);
+  }
+  try {
+    const q = readJson(path.join(d, 'finance', 'quote.json'));
+    if (names.includes('finance') && isObj(q)) {
+      for (const [k, lbl] of [['price', 'السعر'], ['days', 'الأيام'], ['service', 'الخدمة'], ['currency', 'العملة']]) {
+        const v = q[k]; if (v !== undefined && v !== null && typeof v !== 'object') facts.push(lbl + ': ' + String(v).slice(0, 80));
+      }
+      if (Array.isArray(q.addons || q.add_ons)) facts.push('إضافات: ' + (q.addons || q.add_ons).length);
+    }
+  } catch { /* no quote */ }
+  return { stage: pa.stage, also: pa.also || [], reason: pa.reason || null, summary_ar: pa.summary_ar || null, files, facts };
+}
+
 function projects() {
   const names = ls(PROJECTS, true).filter((n) => {
     try { return fs.statSync(path.join(PROJECTS, n)).isDirectory(); } catch { return false; }
@@ -208,7 +237,7 @@ function projects() {
     try { const j = readJson(path.join(d, 'status.json')); if (isObj(j)) s = j; } catch { /* ignore */ }
     let title = null;
     try { title = [...readText(path.join(d, 'input', 'request.txt'))].slice(0, 80).join('') || null; } catch { /* ignore */ }
-    const pa = isObj(s.pending_approval) ? { stage: s.pending_approval.stage, reason: s.pending_approval.reason || null } : null;
+    const pa = isObj(s.pending_approval) ? pendingInfo(n, d, s.pending_approval) : null;
     return { id: n, state: s.state || 'unknown', current_stage: s.current_stage ?? null, title, stages: normStages(s.stages), pending: pa };
   });
 }
@@ -422,6 +451,7 @@ async function routine(kind, month) {
   })();
   return { ok: true };
 }
+const updater = require('./updater.js').createUpdater({ ROOT, iso });
 const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
 manager.wire({ pipeline, skills });
 const { parseDecision } = require('./pipeline.js');
@@ -562,9 +592,18 @@ function handle(req, res) {
     }
     if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() || Boolean(routineBusy.v) });
     if (urlPath === '/api/routine') return send(res, 200, { running: routineBusy.v });
+    if (urlPath === '/api/update') return send(res, 200, updater.status());
     if (urlPath === '/api/skills') return send(res, 200, skills.list());
     if (urlPath === '/api/agents') return send(res, 200, agents());
     if (urlPath === '/api/projects') return send(res, 200, projects());
+    { const fm = /^\/api\/projects\/(P-\d+)\/file$/.exec(urlPath);
+      if (fm) {
+        const rel = (query.split('&').find((x) => x.startsWith('path=')) || '').slice(5);
+        let r; try { r = decodeURIComponent(rel); } catch { r = ''; }
+        const base = path.join(PROJECTS, fm[1]), full = path.resolve(base, r);
+        if (!r || !TEXT_EXT.test(r) || !full.startsWith(base + path.sep)) return send(res, 400, { errors: ['bad path'] });
+        try { return send(res, 200, { path: r, text: readText(full).slice(0, 20000) }); } catch { return send(res, 404, { errors: ['not found'] }); }
+      } }
     if (urlPath === '/api/meetings') return send(res, 200, meetings());
     if (urlPath.startsWith('/api/meetings/')) {
       const mid = urlPath.slice('/api/meetings/'.length);
@@ -657,6 +696,7 @@ function handle(req, res) {
     });
   }
 
+  if (method === 'POST' && urlPath === '/api/update') { updater.run(); return send(res, 202, updater.status()); }
   if (method === 'POST' && urlPath === '/api/projects/new') {
     return readBody(req, res, (data) => {
       const r = manager.createProject(isObj(data) ? data.request : '', isObj(data) ? data.title : '');

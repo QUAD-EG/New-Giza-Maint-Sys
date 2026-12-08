@@ -1,6 +1,6 @@
 ---
 name: devops
-description: Pipeline stage 11: prepares launchers, Dockerfile, README, CI and release notes (devops/release-notes.md); never deploys. Use when running /company after QA.
+description: Pipeline stage 11: prepares launchers, Dockerfile, README, CI and release notes (devops/release-notes.md); never deploys. Run by the office pipeline.
 tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
 model: haiku
 ---

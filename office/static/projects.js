@@ -31,7 +31,7 @@
       out.textContent = '…';
       post('/api/projects/' + id + '/decision', { action: action, text: t }).then(function () { out.textContent = 'تمام'; if (after) after(); }, function (e) { out.textContent = e.message; });
     }
-    var yes = el('button', { type: 'button', text: 'موافق' }), edit = el('button', { type: 'button', text: 'عدّل' }), no = el('button', { type: 'button', text: 'ارفض' });
+    var yes = el('button', { type: 'button', text: 'موافق' }), edit = el('button', { type: 'button', text: 'اطلب تعديل' }), no = el('button', { type: 'button', text: 'ارفض' });
     yes.onclick = function () { go('approve'); }; edit.onclick = function () { go('edit'); }; no.onclick = function () { go('reject'); };
     return el('div', { 'class': 'pj-cmd' }, [note, yes, edit, no, out]);
   }
@@ -59,6 +59,13 @@
       msg((body.kind === 'daily' ? 'الروتين اليومي' : 'تقرير الشهر') + ' شغّال. النتيجة في شات الفريق، والمسودات مستنياك.', 'ok');
     }, function (e) { msg(e.message, 'pj-err'); });
   }
+  $('#pjUpdate').onclick = function () {
+    var m = $('#pjUpdMsg'); m.textContent = 'بنحدّث…'; post('/api/update').then(function poll() {
+      fetch('/api/update').then(function (r) { return r.json(); }).then(function (u) {
+        if (u.running) return setTimeout(poll, 1500); m.textContent = (u.last && u.last.msg) || '';
+      });
+    }, function (e) { m.textContent = e.message; });
+  };
   $('#pjYes').onclick = send; $('#pjNo').onclick = cancel;
   $('#pjNewForm').onsubmit = function (e) {
     e.preventDefault(); var v = $('#pjReq').value.trim();
@@ -78,6 +85,22 @@
     });
     return ul;
   }
+  function pendingBlock(p) {
+    var pd = p.pending, box = el('div', { 'class': 'pj-why' });
+    if (pd.reason) box.appendChild(el('div', { text: pd.reason }));
+    if (pd.summary_ar) box.appendChild(el('div', { text: 'الملخص: ' + pd.summary_ar }));
+    (pd.facts || []).forEach(function (f) { box.appendChild(el('div', { 'class': 'pj-fact', text: f })); });
+    (pd.files || []).forEach(function (f) {
+      var d = el('details', {}, [el('summary', { text: 'مسودة: ' + f })]), pre = el('pre', { 'class': 'pj-file' }), done = false;
+      d.addEventListener('toggle', function () {
+        if (!d.open || done) return; done = true; pre.textContent = '…';
+        fetch('/api/projects/' + p.id + '/file?path=' + encodeURIComponent(f)).then(function (r) { return r.json(); })
+          .then(function (j) { pre.textContent = j.text || (j.errors && j.errors[0]) || ''; }, function () { pre.textContent = 'تعذّر فتح الملف'; });
+      });
+      d.appendChild(pre); box.appendChild(d);
+    });
+    return box;
+  }
   function loadProjects() {
     var box = $('#pjList');
     fetch('/api/projects').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
@@ -90,8 +113,8 @@
             el('span', { 'class': 'pj-state' + (wait ? ' st-wait' : ''), text: STATE[p.state] || p.state || '-' })]),
           el('div', { 'class': 'pj-cur', text: 'المرحلة الحالية: ' + (nameOf(p.current_stage) || '-') }), strip(p)]);
         if (wait) {
-          card.appendChild(el('strong', { 'class': 'pj-need', text: 'محتاج موافقتك' + (p.pending ? ': ' + p.pending.stage : '') }));
-          if (p.pending && p.pending.reason) card.appendChild(el('div', { text: p.pending.reason }));
+          card.appendChild(el('strong', { 'class': 'pj-need', text: 'محتاج موافقتك' + (p.pending ? ': ' + nameOf(p.pending.stage) : '') }));
+          if (p.pending) card.appendChild(pendingBlock(p));
           card.appendChild(p.pending ? gateBlock(p.id, loadProjects) : cmdBlock(p.id));
         }
         if (p.state === 'queued' || p.state === 'failed') {
@@ -114,7 +137,7 @@
     fetch('/api/waiting').then(function (r) { return r.json(); }).then(function (l) {
       box.textContent = '';
       l.filter(function (w) { return w.gate; }).forEach(function (w) {
-        box.appendChild(el('div', { 'class': 'pj-card' }, [el('strong', { 'class': 'pj-need', text: w.project + ': ' + (w.approval_reason || 'محتاج موافقتك') }), gateBlock(w.project, loadGates)]));
+        box.appendChild(el('div', { 'class': 'pj-card' }, [el('strong', { 'class': 'pj-need', text: w.project + ': ' + (w.approval_reason || 'محتاج موافقتك') }), el('small', { text: (w.summary_ar || '') + ' — التفاصيل والمسودات في صفحة المشاريع' }), gateBlock(w.project, loadGates)]));
       });
     }).catch(function () {});
   }

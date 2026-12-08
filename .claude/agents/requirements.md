@@ -1,6 +1,6 @@
 ---
 name: requirements
-description: Pipeline stage 4: converts the brief and plan into testable requirements and user stories (requirements/spec.json). Use when running /company after planning.
+description: Pipeline stage 4: converts the brief and plan into testable requirements and user stories (requirements/spec.json). Run by the office pipeline.
 tools: Read, Write, Edit, Glob, Grep
 model: haiku
 ---
