@@ -640,6 +640,13 @@ function handle(req, res) {
     });
   }
 
+  if (method === 'DELETE') {
+    const dm = /^\/api\/(meetings|manager\/tasks)\/([0-9A-Za-z]+)$/.exec(urlPath);
+    if (!dm) return send(res, 404, { errors: ['not found'] });
+    const r = dm[1] === 'meetings' ? manager.deleteMeeting(dm[2]) : manager.deleteTask(dm[2]);
+    return r.ok ? send(res, 200, { ok: true }) : send(res, r.code, { errors: [r.err] });
+  }
+
   if (method === 'PATCH' && /^\/api\/manager\/tasks\/[0-9A-Za-z]+$/.test(urlPath)) {
     return readBody(req, res, (data) => {
       const r = manager.setTaskStatus(urlPath.split('/')[4], isObj(data) ? data.status : undefined);
@@ -684,7 +691,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'pipeline-2026-12-08-1'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'delete-2026-12-08-2'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 http.createServer((req, res) => {
   try { handle(req, res); } catch (e) { if (!res.headersSent) send(res, 500, { errors: [`internal error: ${e.message}`] }); else res.end(); }

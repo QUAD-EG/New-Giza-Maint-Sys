@@ -168,6 +168,21 @@ function createManager(deps) {
     return { ok: true, task: t };
   }
 
+  function deleteMeeting(id) {
+    if (!idOk(id)) return { ok: false, code: 400, err: 'رقم الاجتماع غلط' };
+    if (!fs.existsSync(meetPath(id))) return { ok: false, code: 404, err: 'الاجتماع مش موجود' };
+    fs.unlinkSync(meetPath(id));
+    try { fs.unlinkSync(path.join(DATA, 'chat', 'meet-' + id + '.jsonl')); } catch { /* no chat file */ }
+    return { ok: true };
+  }
+  function deleteTask(id) {
+    if (!idOk(id)) return { ok: false, code: 400, err: 'رقم المهمة غلط' };
+    const all = listTasks();
+    if (!all.some((x) => x.id === id)) return { ok: false, code: 404, err: 'المهمة مش موجودة' };
+    writeAtomic(tasksPath(), JSON.stringify(all.filter((x) => x.id !== id), null, 2) + '\n');
+    return { ok: true };
+  }
+
   // ---- manager chat ----
   function managerPrompt(ids, ctx) {
     return [
@@ -278,7 +293,7 @@ function createManager(deps) {
 
   return {
     readMeeting, createMeeting, replyMeeting, endMeeting, replyManager, createProject,
-    listTasks, setTaskStatus, splitActions, execAction, nextProjectId,
+    listTasks, setTaskStatus, deleteMeeting, deleteTask, splitActions, execAction, nextProjectId,
     wire: (x) => Object.assign(deps, x),
   };
 }
