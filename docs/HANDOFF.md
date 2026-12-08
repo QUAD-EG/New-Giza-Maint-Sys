@@ -16,7 +16,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 - **Use agents, not your own hands**: delegate every real task to the employees/subagents. The owner said this
   repeatedly ("متشتغلش بايدك", "اعمل وكلاء يعملوا الشغل").
 - **Lowest token cost, highest quality**: main session reads only `stage.json`; pass paths, not contents;
-  Haiku for routine agents (all pinned to haiku now), Sonnet allowed only for architecture/backend/frontend/review (owner rule, 2026-12-08). Never upgrade models on your own.
+  Sonnet for architecture/backend/frontend/review plus requirements/orchestrator/qa (owner decision 2026-12-08); Haiku for the rest. The office reads each agent's frontmatter model (haiku/sonnet only). Never upgrade models on your own.
 - **Owner-facing text in Egyptian Arabic**, short and clear. Everything else in English.
 - **Ask one clear question** at each gate; do not proceed without the owner's own reply through the buttons in the office Projects page.
 - Never send messages, publish, spend money, close deals, or create accounts without explicit owner approval.
@@ -35,7 +35,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 ## 4. Pricing (`company/pricing.json`)
 - Source of truth. Fixed services (agents price them) vs `pricing_type: "custom"` (owner prices each deal).
 - Add-ons: `percent` type (rush +30%, RTL +10%) and per-day change requests (`unit: "day"`, 1,500 EGP).
-- Discounts: up to 10% without approval, 15% total cap, never below `min_price`, never reveal `min_price`.
+- Discounts: up to 10% without approval, 15% total cap, never below `min_price`. `min_price` is only visible to finance: sales/account-manager read a copy without it (`input/pricing.public.json`, `company/catalog.public.json`).
 - **All numbers are still examples ("مثال — عدّلها")** and `internal_cost_per_day` is null → owner must fill them.
 
 ## 5. Connectors status
@@ -86,7 +86,10 @@ Summary (`office/README.md` covers the core features; the mobile/tunnel/update d
 - **Employee shell**: no-admin portable Git Bash is auto-provisioned so Bash-using agents (database, backend, frontend, qa, devops) work on any PC (#24).
 - **Pipeline**: a failed stage goes to the monitoring/improvement agent; Projects page shows a live status line with failure reason and retry (#22). Gates only by the owner's buttons or typed words.
 - **Chat/meetings**: manager chat with whitelisted actions, meetings with minutes, voice (ar-EG).
-- **Open item**: PR #26 is merged but **not yet synced to the laptop** `D:\quad\Quad Claude` (laptop Claude app was closed). Next: sync via the in-app Update, then test and close the app.
+- **Audit fixes #28-#35** (Gemini audit) were merged as themed PRs (#36-#40: security, SW/chat/plans/projects/meeting hardening, agent descriptions/models/monitoring rules, CI/license/tests).
+- **Hardening round (PRs #41-#45, 2026-12-08)**: (1) server: realpath file API, CSP/XFO, shell allowlist, DPAPI token (`tokenstore.js`), atomic project writes. (2) agents: `disallowedTools` everywhere, per-employee read/write guard hook (`guard.js`), `<untrusted_input>` fencing, `min_price` isolation, model tiers wired to the office. (3) skill loop: `monitoring/skill-proposals.json` -> owner gate -> `skills/*/SKILL.md` "Learned rules"; `company/metrics.jsonl`; fix-loop cap 2 per reviewer / 3 total; 4 skills got a Quick Checklist. (4) CI matrix ubuntu+windows (green), `office/check-syntax.js`, E2E checklist (section 11), `.gitattributes` LF.
+- **Open items**: PR #26 **and everything after it (#27-#45)** are merged but **not yet synced to the laptop** `D:\quad\Quad Claude` (laptop was offline). Next: sync via the in-app Update, then run the section 11 smoke test and close the app.
+- **Not verified live on Windows**: the DPAPI PowerShell calls in `tokenstore.js` (logic is unit-tested with stubs; CI on windows-latest is green), the guard hook inside a real `claude -p` run, a real `claude` agent run end to end. Known gap: Bash of code employees (database/backend/frontend/qa/devops) is allowlisted but not path-guarded.
 - Not verified live: real `claude` agent runs on the laptop end to end.
 
 ## 11. Live E2E smoke test on Windows (repeatable, minimal P-NNN run)
