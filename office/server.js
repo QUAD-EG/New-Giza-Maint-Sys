@@ -304,9 +304,6 @@ function findClaude() {
   return claudeBin;
 }
 
-const CHAT_PROMPT = 'CHAT MODE. You are chatting with the company owner inside the QUAD office. Reply in Egyptian Arabic, 1-4 short sentences, as %R. '
-  + 'You may look things up on the web (WebSearch/WebFetch) when a fact helps. Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing, sending or creating accounts. '
-  + 'If asked to do real work, say the manager can set it up in the manager chat; never tell him to run a command or open another tool.';
 const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
 const responderOf = (ch) => (ch === 'team' || ch === 'manager' || ch.startsWith('meet-') ? 'orchestrator' : ch);
@@ -339,6 +336,7 @@ async function replyFor(ch) {
   const info = manager.agentTitle(responder);
   return manager.replyManager(ch, { id: responder, title: info, body: String(body).slice(0, 1500) });
 }
+
 function queueReply(ch) {
   const job = jobOf(ch);
   if (!findClaude()) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }

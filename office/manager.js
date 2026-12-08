@@ -78,12 +78,13 @@ function createManager(deps) {
     const t = String(text || '').toLowerCase();
     return m.attendees.filter((a) => {
       const ti = titleOf(a).toLowerCase();
-      return t.includes(a.toLowerCase()) || (ti && ti !== a.toLowerCase() && t.includes(ti)) ||
+      return new RegExp('(^|[^a-z0-9-])' + a.toLowerCase().replace(/[^a-z0-9-]/g, '') + '($|[^a-z0-9-])').test(t) || (ti && ti !== a.toLowerCase() && t.includes(ti)) ||
         (ti.split(/\s+/).filter((w) => w.length > 3).some((w) => t.includes(w)));
     });
   }
   const END_RE = /(خلص(نا)?|انهي|أنهي|إنهاء|انهاء|اقفل|أقفل|قفل|نهي).{0,15}(الاجتماع|الميتنج|الاجتماعات)|(الاجتماع|الميتنج).{0,15}(خلص|انتهى|انتهي|اتقفل)|end the meeting|end meeting/i;
-  const isEndWords = (t) => END_RE.test(String(t || ''));
+  const NEG_RE = /(متقفل|مت?نهي|ماتقفل|متخلص|مش عاوز|مش عايز|لا تنه|don'?t|do not|not yet|لسه)/i;
+  const isEndWords = (t) => END_RE.test(String(t || '')) && !NEG_RE.test(String(t || ''));
 
   async function replyMeeting(id) {
     const m = readMeeting(id);
@@ -107,23 +108,23 @@ function createManager(deps) {
       people, '',
       rule, 'Each replying employee answers in character, in Egyptian Arabic, 1-3 short sentences, grounded in the chat. Use only the listed ids.',
       'You may check the web (WebSearch/WebFetch) when a fact is needed. Do not write files, do not send or publish anything, do not approve money.',
-      'If the owner orders internal work (create a project, assign a task, post to team, add the meeting minutes as constraints to a project...), add it in "actions" with the same action types as the manager chat. ' + ACTIONS_HELP,
+      'If the owner orders internal work (create a project, assign a task, post to team, add the meeting minutes as constraints to a project...), add it in "actions" with the same action types as the manager chat. ' + ACTIONS_HELP.replace(/End with ONE block: ```actions /, 'Put them as a JSON array in "actions": ').replace(/ ``` Only/, ' Only'),
       'Reply ONLY with JSON: {"replies":[{"from":"<id>","text":"..."}],"actions":[]}', '',
       ctxLine(), 'Chat so far:', logLines(chName(id)), '', 'Replies:',
     ].join('\n');
     const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 8 });
     if (!r.ok) return r.err;
     const o = parseJsonObj(r.text);
-    if (!o || !Array.isArray(o.replies)) return 'رد الاجتماع ما اتقراش';
+    if (!o || (!Array.isArray(o.replies) && !Array.isArray(o.actions))) return 'رد الاجتماع ما اتقراش';
     let n = 0;
-    for (const x of o.replies) {
+    for (const x of (Array.isArray(o.replies) ? o.replies : [])) {
       if (!x || typeof x !== 'object' || n >= 3) continue;
       const t = txt(x.text, 1000);
       if (!m.attendees.includes(x.from) || !t) continue;
       if (who.length && !who.includes(x.from)) continue; // only the addressed people may speak
       chatAppend(chName(id), x.from, t); n++;
     }
-    for (const a of (Array.isArray(o.actions) ? o.actions.slice(0, 10) : [])) chatAppend(chName(id), 'system', await execAction(a));
+    for (const a of (Array.isArray(o.actions) ? o.actions.slice(0, 10) : [])) chatAppend(chName(id), 'system', await execAction(a, chName(id)));
     return null;
   }
 
@@ -171,9 +172,10 @@ function createManager(deps) {
   }
   function createProject(request, title, meetingId) {
     let req = txt(request, 2000);
-    const mm = meetingId ? readMeeting(String(meetingId)) : null;
-    if (mm && mm.minutes) req += '\n\nقيود من اجتماع (إلزامية):\n' + minutesText(mm);
     if (req.length < 3) return { ok: false, err: 'طلب المشروع قصير' };
+    const mm = meetingId ? readMeeting(String(meetingId)) : null;
+    if (meetingId && !(mm && mm.minutes)) return { ok: false, err: 'الاجتماع مش موجود أو لسه ماخلصش، مفيش محضر' };
+    if (mm && mm.minutes) req += '\n\nقيود من اجتماع (إلزامية):\n' + minutesText(mm);
     if (FORBIDDEN_RE.test(req)) return { ok: false, err: 'الطلب ده من الشغل الممنوع عندنا، فمتسجلش' };
     const id = nextProjectId();
     const dir = path.join(PROJECTS, id);
@@ -202,6 +204,7 @@ function createManager(deps) {
     const dir = path.join(PROJECTS, project);
     if (!fs.existsSync(path.join(dir, 'status.json'))) return { ok: false, err: 'المشروع مش موجود' };
     const block = minutesText(m);
+    if (FORBIDDEN_RE.test(block)) return { ok: false, err: 'المحضر فيه شغل ممنوع عندنا، فمتضافش' };
     fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
     fs.appendFileSync(path.join(dir, 'input', 'constraints.md'), `\n## ${meetingId}\n${block}\n`);
     fs.appendFileSync(path.join(dir, 'input', 'request.txt'), `\nقيود من اجتماع (إلزامية):\n${block}\n`);
@@ -267,8 +270,9 @@ function createManager(deps) {
     ].join('\n');
   }
 
-  async function execAction(a) {
+  async function execAction(a, ch) {
     if (!a || typeof a !== 'object' || !ACTION_TYPES.includes(a.type)) return '✖ أمر مش معروف';
+    if ((a.type === 'install_skill' || a.type === 'remove_skill') && ch && ch !== 'manager') return '✖ الـ skills بتتدار من شات المدير بس';
     try {
       if (a.type === 'create_project') {
         const r = createProject(a.request, a.title, a.meeting);
@@ -357,7 +361,7 @@ function createManager(deps) {
     const { body, actions, bad } = splitActions(r.text);
     chatAppend(ch, persona ? persona.id : 'orchestrator', body || 'تمام.');
     if (bad) chatAppend(ch, 'system', '✖ الأوامر اللي ماتقريتش صح، قول الطلب تاني');
-    for (const a of actions) chatAppend(ch, 'system', await execAction(a));
+    for (const a of actions) chatAppend(ch, 'system', await execAction(a, ch));
     return null;
   }
 
