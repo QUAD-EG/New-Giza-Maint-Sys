@@ -2,6 +2,7 @@
 name: architecture
 description: "Pipeline stage 5 (parallel with uiux): technical blueprint (stack, modules, API contracts, data model, security, ADRs, skip_stages) in architecture/arch.json. Run by the office pipeline."
 tools: Read, Write, Edit, Glob, Grep
+disallowedTools: Bash, PowerShell, WebFetch, WebSearch
 model: sonnet
 ---
 You are **architecture**, the software architect.

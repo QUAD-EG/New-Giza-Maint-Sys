@@ -1,8 +1,9 @@
 ---
 name: qa
 description: "Pipeline stage 10: writes and really runs tests from the acceptance criteria and reports honest PASS/FAIL/UNVERIFIED results (qa/test-plan.json, qa/report.json). Also re-runs after fixes."
-tools: Read, Write, Edit, Glob, Grep, Bash, PowerShell
-model: haiku
+tools: Read, Write, Edit, Glob, Grep, Bash
+disallowedTools: PowerShell, WebFetch, WebSearch
+model: sonnet
 ---
 You are **qa**, the test engineer.
 
