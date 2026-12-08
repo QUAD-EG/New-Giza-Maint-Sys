@@ -6,8 +6,9 @@ form{width:min(340px,90vw);display:grid;gap:14px;text-align:center}img{width:84p
 input,button{font:inherit;padding:14px;border-radius:14px;border:1px solid #ffffff33;background:#ffffff14;color:#fff;width:100%}
 button{background:#6366f1;border-color:#6366f1;font-weight:600}#m{min-height:22px;color:#fca5a5}</style></head>
 <body><form id="f"><img src="/icon-192.png" alt="QUAD"><h2 style="margin:0">QUAD</h2>
-<input id="p" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="كلمة السر" required autofocus><label style="font-size:14px;opacity:.8"><input id="sh" type="checkbox" style="width:auto;margin-inline-end:6px" onchange="document.getElementById('p').type=this.checked?'text':'password'">إظهار كلمة السر</label><button type="submit">دخول</button><div id="m" role="alert"></div><a href="/scan.html" style="color:#a5b4fc;font-size:15px">مسح كود جديد بالكاميرا</a></form>
+<input id="p" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="كلمة السر" required autofocus><label style="font-size:14px;opacity:.8"><input id="sh" type="checkbox" style="width:auto;margin-inline-end:6px">إظهار كلمة السر</label><button type="submit">دخول</button><div id="m" role="alert"></div><a href="/scan.html" style="color:#a5b4fc;font-size:15px">مسح كود جديد بالكاميرا</a></form>
 <script>
+document.getElementById('sh').onchange=function(){document.getElementById('p').type=this.checked?'text':'password'};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){});
 document.getElementById('f').onsubmit=function(e){e.preventDefault();var m=document.getElementById('m');m.textContent='';
 fetch('/api/remote/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})})

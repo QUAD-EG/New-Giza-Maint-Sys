@@ -180,11 +180,11 @@ function createManager(deps) {
     const id = nextProjectId();
     const dir = path.join(PROJECTS, id);
     const at = iso();
-    fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'input', 'request.txt'), req + '\n');
-    if (mm && mm.minutes) fs.writeFileSync(path.join(dir, 'input', 'constraints.md'), minutesText(mm) + '\n');
-    fs.writeFileSync(path.join(dir, 'log.md'), `# ${id}${txt(title, 120) ? ' - ' + txt(title, 120) : ''}\n\nmode: live\n\n${at} | manager | queued | اتسجل من شات المدير\n`);
-    fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify({ project_id: id, created_at: at, mode: 'live', current_stage: null, state: 'queued', stages: [], pending_approval: null }, null, 2) + '\n');
+    // every file is written atomically; status.json goes last so a crash never leaves a half-made project that looks complete
+    writeAtomic(path.join(dir, 'input', 'request.txt'), req + '\n');
+    if (mm && mm.minutes) writeAtomic(path.join(dir, 'input', 'constraints.md'), minutesText(mm) + '\n');
+    writeAtomic(path.join(dir, 'log.md'), `# ${id}${txt(title, 120) ? ' - ' + txt(title, 120) : ''}\n\nmode: live\n\n${at} | manager | queued | اتسجل من شات المدير\n`);
+    writeAtomic(path.join(dir, 'status.json'), JSON.stringify({ project_id: id, created_at: at, mode: 'live', current_stage: null, state: 'queued', stages: [], pending_approval: null }, null, 2) + '\n');
     return { ok: true, id };
   }
 
@@ -205,9 +205,9 @@ function createManager(deps) {
     if (!fs.existsSync(path.join(dir, 'status.json'))) return { ok: false, err: 'المشروع مش موجود' };
     const block = minutesText(m);
     if (FORBIDDEN_RE.test(block)) return { ok: false, err: 'المحضر فيه شغل ممنوع عندنا، فمتضافش' };
-    fs.mkdirSync(path.join(dir, 'input'), { recursive: true });
-    fs.appendFileSync(path.join(dir, 'input', 'constraints.md'), `\n## ${meetingId}\n${block}\n`);
-    fs.appendFileSync(path.join(dir, 'input', 'request.txt'), `\nقيود من اجتماع (إلزامية):\n${block}\n`);
+    const appendAtomic = (file, add) => { let cur = ''; try { cur = fs.readFileSync(file, 'utf-8'); } catch (e) { if (e.code !== 'ENOENT') throw e; } writeAtomic(file, cur + add); };
+    appendAtomic(path.join(dir, 'input', 'constraints.md'), `\n## ${meetingId}\n${block}\n`);
+    appendAtomic(path.join(dir, 'input', 'request.txt'), `\nقيود من اجتماع (إلزامية):\n${block}\n`);
     return { ok: true };
   }
 
