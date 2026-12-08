@@ -49,7 +49,7 @@ function createManager(deps) {
 
   function writeAtomic(file, data) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = file + '.tmp';
+    const tmp = file + `.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     fs.writeFileSync(tmp, data);
     fs.renameSync(tmp, file);
   }

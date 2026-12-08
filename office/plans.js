@@ -14,7 +14,7 @@ function createPlans({ DATA, iso, runOnce, agentBody, say }) {
 
   function save(p) {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = fileOf(p.id) + '.tmp';
+    const tmp = fileOf(p.id) + `.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(p, null, 2), 'utf-8');
     fs.renameSync(tmp, fileOf(p.id));
   }
@@ -34,18 +34,12 @@ function createPlans({ DATA, iso, runOnce, agentBody, say }) {
       .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   }
 
-  function managerPrompt(p) {
-    return [
-      'You are the orchestrator (manager) of QUAD, an AI software company. The owner asked for an idea.',
-      'Research 3 to 5 similar products on the web (WebSearch, WebFetch). Then reply with ONE JSON object only, no prose:',
-      '{"summary_ar": "2-4 lines, Egyptian Arabic", "similar_products": [{"name","url","note"}],',
-      ' "features": [{"name_ar","why"}], "screens": ["..."], "timeline_days": 0, "price_egp": null,',
-      ' "price_note_ar": "owner sets the final price; null if custom", "risks": ["..."], "questions_for_owner": ["..."]}',
-      'Do not write or change files. Do not send, publish, post or spend anything. Never build anything.',
-      p.notes ? 'Owner change notes to address: ' + p.notes : '',
-      'Owner request: ' + p.request,
-    ].filter(Boolean).join('\n\n');
-  }
+  // Plan schema shared with the orchestrator merge prompt.
+  const PLAN_SCHEMA = [
+    '{"summary_ar": "2-4 lines, Egyptian Arabic", "similar_products": [{"name","url","note"}],',
+    ' "features": [{"name_ar","why"}], "screens": ["..."], "timeline_days": 0, "price_egp": null,',
+    ' "price_note_ar": "owner sets the final price; null if custom", "risks": ["..."], "questions_for_owner": ["..."]}',
+  ].join('\n');
 
   function parsePlan(text) {
     const start = text.indexOf('{');
@@ -76,7 +70,7 @@ function createPlans({ DATA, iso, runOnce, agentBody, say }) {
     say('المدير: اجتماع الخطة خلص (' + replies.filter((r) => r.ok).length + ' من ' + MEETING.length + ' ردّوا). بدمج الآراء دلوقتي.');
     const merged = await runOnce(
       ['ROLE: merge', agentBody('orchestrator'),
-        'Merge the meeting below into ONE JSON plan with the same schema as before. Reply with JSON only.',
+        'Merge the meeting below into ONE JSON plan with this schema. Reply with JSON only, no prose. Do not write files or send/publish/spend anything.\n' + PLAN_SCHEMA,
         replies.map((r) => '## ' + r.agent + '\n' + r.text).join('\n\n'), idea].join('\n\n'),
       { tools: 'Read', timeoutMs: 300000 });
     const plan = merged.ok ? parsePlan(merged.text) : null;
@@ -141,7 +135,7 @@ function createPlans({ DATA, iso, runOnce, agentBody, say }) {
   const tasksFile = () => path.join(DATA, 'tasks.json');
   const TASK_STATUSES = ['queued', 'running', 'done', 'failed'];
   function readTasks() { try { return JSON.parse(fs.readFileSync(tasksFile(), 'utf-8')); } catch { return []; } }
-  function writeTasks(ts) { fs.mkdirSync(DATA, { recursive: true }); const tmp = tasksFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(ts, null, 2), 'utf-8'); fs.renameSync(tmp, tasksFile()); }
+  function writeTasks(ts) { fs.mkdirSync(DATA, { recursive: true }); const tmp = tasksFile() + `.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`; fs.writeFileSync(tmp, JSON.stringify(ts, null, 2), 'utf-8'); fs.renameSync(tmp, tasksFile()); }
   function createTasks(planId) {
     const p = read(planId);
     if (!p) return [null, 404, 'plan not found'];

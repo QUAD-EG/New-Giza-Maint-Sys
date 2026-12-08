@@ -14,7 +14,7 @@ function createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans }) {
 
   function save(b) {
     fs.mkdirSync(dir, { recursive: true });
-    const tmp = path.join(dir, b.plan_id + '.json.tmp');
+    const tmp = path.join(dir, b.plan_id + '.json' + `.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`);
     fs.writeFileSync(tmp, JSON.stringify(b, null, 2), 'utf-8');
     fs.renameSync(tmp, path.join(dir, b.plan_id + '.json'));
   }
@@ -24,7 +24,9 @@ function createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans }) {
   }
   function nextProjectId() {
     let max = 0;
-    try { for (const d of fs.readdirSync(projDir)) { const m = /^P-(\d{3})$/.exec(d); if (m) max = Math.max(max, Number(m[1])); } } catch { /* none */ }
+    let names = [];
+    try { names = fs.readdirSync(projDir); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; } // missing folder = no projects yet; any other error must not reset to P-001
+    for (const d of names) { const m = /^P-(\d{3})$/.exec(d); if (m) max = Math.max(max, Number(m[1])); }
     return 'P-' + String(max + 1).padStart(3, '0');
   }
   function stepLog(step, text) { step.log.push({ at: iso(), text: String(text).slice(0, 500) }); }
@@ -33,7 +35,7 @@ function createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans }) {
       'ROLE: build ' + stage,
       agentBody(assignee),
       'Working folder: ' + projPath + '. Write your artifacts in ' + stage + '/ and any code in workspace/ under this folder only.',
-      'Plan (JSON): ' + JSON.stringify(plan).slice(0, 6000),
+      'Plan (JSON): ' + JSON.stringify(plan),
       'When finished, reply with ONE JSON line only: {"status":"done","summary_ar":"..."} or {"status":"failed","summary_ar":"..."}',
     ].join('\n\n');
   }
@@ -92,7 +94,7 @@ function createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans }) {
     return [b, 202, null];
   }
 
-  return { start, read, STAGES };
+  return { start, read, nextProjectId, STAGES };
 }
 
 module.exports = { createBuilds, STAGES };

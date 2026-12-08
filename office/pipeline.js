@@ -45,7 +45,7 @@ function createPipeline(d) {
   const dir = (id) => path.join(PROJECTS, id);
   const idOk = (id) => typeof id === 'string' && /^P-\d{1,6}$/.test(id);
   const rj = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf-8')); } catch { return null; } };
-  const wj = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(o, null, 2) + '\n'); fs.renameSync(f + '.tmp', f); };
+  const wj = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = f + `.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`; fs.writeFileSync(t, JSON.stringify(o, null, 2) + '\n'); fs.renameSync(t, f); };
   const readStatus = (id) => rj(path.join(dir(id), 'status.json'));
   const save = (id, s) => wj(path.join(dir(id), 'status.json'), s);
   const one = (t) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, 300);
