@@ -24,8 +24,8 @@ review, qa, devops, sales, account-manager, monitoring (15).
 - The company app must be **fully self-sufficient on any PC** (laptop or other): every fix must work from the app itself, nothing outside it.
 - After every change, a **separate fresh test agent** (not the code's author) must test the changed part end to end; fix what it finds.
 - After any test on the laptop, **close the app** (window close ends server, port, tunnel, session). Laptop control: browser only.
-- Deliver via branch + PR with a short Arabic summary, then **merge PRs yourself** (owner will not). Never commit to main directly.
-- Models: **Haiku** for routine roles; **Sonnet** only for architecture, backend, frontend, review. Never upgrade on your own.
+- Deliver via branch + PR with a short Arabic summary, then **merge PRs yourself** (owner will not; merging our own repo PRs is not publishing to clients/social). Never commit to main directly.
+- Models: **Haiku** for routine roles (all agents are currently pinned to haiku); **Sonnet** allowed only for architecture, backend, frontend, review. Never upgrade on your own.
 - Save tokens: read `stage.json` summaries, pass paths not contents, keep one active thread, no test/demo projects unless asked.
 - Replies to the owner: Egyptian Arabic, short. Code/files/artifacts: English. No trading/forex, nothing against Islam.
 
