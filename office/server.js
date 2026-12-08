@@ -571,6 +571,14 @@ function handle(req, res) {
       remote.startTunnel(); send(res, 200, remote.status());
     });
     if (method === 'POST' && urlPath === '/api/remote/config') return readBody(req, res, (d) => (isObj(d) && remote.configure(d) ? send(res, 200, remote.status()) : send(res, 400, { errors: ['بيانات غلط'] })));
+    if (urlPath.startsWith('/api/remote/ts/')) {
+      const k = urlPath.slice('/api/remote/ts/'.length), t = remote.ts;
+      if (method === 'GET' && k === 'status') return t.status().then((v) => send(res, 200, v));
+      if (method === 'POST' && ['install', 'login', 'serve', 'stop'].includes(k)) {
+        if (k === 'serve' && !remote.hasPassword()) return send(res, 400, { errors: ['حط كلمة سر الأول'] });
+        return Promise.resolve(t[k]()).then((r) => send(res, r.ok ? 200 : 400, r.ok ? r : { errors: [r.error] }));
+      }
+    }
     if (method === 'POST' && urlPath === '/api/remote/logout-all') { remote.logoutAll(); return send(res, 200, { ok: true }); }
     return send(res, 404, { errors: ['not found'] });
   }
@@ -784,7 +792,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-1'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-2'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {

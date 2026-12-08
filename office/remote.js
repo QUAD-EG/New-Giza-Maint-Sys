@@ -7,6 +7,7 @@ const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
+const makeTailscale = require('./tailscale');
 
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 const COOKIE = 'quad_s';
@@ -14,6 +15,7 @@ const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/manifest.webmanifest
 
 module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   let port = initPort;
+  const ts = makeTailscale({ dataDir, port: initPort, log });
   const cfgFile = path.join(dataDir, 'remote.json');
   const sessFile = path.join(dataDir, 'sessions.json');
   let cfg = {}, sess = {}; // sess: sha256(token) -> expiry ms
@@ -84,12 +86,17 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   function remoteHostOk(req) {
     const h = String(req.headers.host || '').toLowerCase().split(':')[0];
     if (!h) return false;
-    return h.endsWith('.trycloudflare.com') || (cfg.publicHost && h === String(cfg.publicHost).toLowerCase());
+    return h.endsWith('.trycloudflare.com') || h.endsWith('.ts.net') || (cfg.publicHost && h === String(cfg.publicHost).toLowerCase());
   }
-  const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?');
+  const clientIp = (req) => {
+    // Header trust depends on the path in: Cloudflare sets cf-connecting-ip; Tailscale serve does not, so there the client-controlled header is ignored.
+    if (/\.ts\.net(:\d+)?$/i.test(String(req.headers.host || ''))) return String(req.headers['tailscale-user-login'] || String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || '?');
+    return String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?');
+  };
   const originOk = (req) => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host.toLowerCase() === String(req.headers.host || '').toLowerCase(); } catch { return false; } };
 
   // ---- tunnel ----
+  const mode = () => (cfg.mode === 'tunnel' ? 'tunnel' : 'tailscale'); // Tailscale is the default; the quick tunnel is the fallback
   let tun = { phase: 'off', url: null, error: null, proc: null };
   const exeName = process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared';
   const binPath = path.join(dataDir, 'bin', exeName);
@@ -124,7 +131,7 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   function stopTunnel() { if (tun.proc) { try { tun.proc.kill(); } catch { /* gone */ } } tun = { phase: 'off', url: null, error: null, proc: null }; }
   let starting = false;
   async function startTunnel() {
-    if (starting || tun.proc || !hasPassword() || cfg.enabled === false || process.env.QUAD_NO_TUNNEL) return;
+    if (starting || tun.proc || !hasPassword() || cfg.enabled === false || mode() !== 'tunnel' || process.env.QUAD_NO_TUNNEL) return;
     starting = true;
     try {
       const bin = await ensureBin();
@@ -152,10 +159,11 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   }
 
   function status() {
-    return { hasPassword: hasPassword(), enabled: cfg.enabled !== false, phase: tun.phase, url: tun.url, error: tun.error, stable: Boolean(cfg.tunnelToken && cfg.publicHost), publicHost: cfg.publicHost || '' };
+    return { mode: mode(), hasPassword: hasPassword(), enabled: cfg.enabled !== false, phase: tun.phase, url: tun.url, error: tun.error, stable: Boolean(cfg.tunnelToken && cfg.publicHost), publicHost: cfg.publicHost || '' };
   }
   function configure(b) {
-    if (typeof b.enabled === 'boolean') { cfg.enabled = b.enabled; if (!b.enabled) stopTunnel(); }
+    if (b.mode === 'tunnel' || b.mode === 'tailscale') { cfg.mode = b.mode; if (b.mode === 'tailscale') stopTunnel(); else ts.stop().catch(() => {}); }
+    if (typeof b.enabled === 'boolean') { cfg.enabled = b.enabled; if (!b.enabled) { stopTunnel(); ts.stop().catch(() => {}); } }
     if (typeof b.publicHost === 'string' && typeof b.tunnelToken === 'string') {
       const h = b.publicHost.trim().toLowerCase(), t = b.tunnelToken.trim();
       if (!h && !t) { delete cfg.publicHost; delete cfg.tunnelToken; stopTunnel(); }
@@ -190,5 +198,5 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
   }
 
   process.on('exit', () => { if (tun.proc) { try { tun.proc.kill(); } catch { /* gone */ } } });
-  return { setPort(p) { port = p; if (active()) setTimeout(() => startTunnel().catch(() => {}), 500); }, checkPassword, gate, login, isRemote, authed, logout, logoutAll, setPassword, status, configure, active, clearCookie, startTunnel, hasPassword };
+  return { ts, setPort(p) { port = p; ts.setPort(p); if (active()) setTimeout(() => startTunnel().catch(() => {}), 500); }, checkPassword, gate, login, isRemote, authed, logout, logoutAll, setPassword, status, configure, active, clearCookie, startTunnel, hasPassword };
 };
