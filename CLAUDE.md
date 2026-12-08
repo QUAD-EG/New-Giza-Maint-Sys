@@ -25,9 +25,16 @@ review, qa, devops, sales, account-manager, monitoring (15).
 - After every change, a **separate fresh test agent** (not the code's author) must test the changed part end to end; fix what it finds.
 - After any test on the laptop, **close the app** (window close ends server, port, tunnel, session). Laptop control: browser only.
 - Deliver via branch + PR with a short Arabic summary, then **merge PRs yourself** (owner will not; merging our own repo PRs is not publishing to clients/social). Never commit to main directly.
-- Models: **Haiku** for routine roles (all agents are currently pinned to haiku); **Sonnet** allowed only for architecture, backend, frontend, review. Never upgrade on your own.
+- Models (the office now really runs the model in each agent's frontmatter; only haiku/sonnet are accepted): **Sonnet** for architecture, backend, frontend, review and, by owner decision 2026-12-08, requirements, orchestrator, qa; **Haiku** for the rest. Never upgrade on your own.
 - Save tokens: read `stage.json` summaries, pass paths not contents, keep one active thread, no test/demo projects unless asked.
 - Replies to the owner: Egyptian Arabic, short. Code/files/artifacts: English. No trading/forex, nothing against Islam.
+
+## Security and quality rules (2026-12-08)
+- Server: CSP + `X-Frame-Options: DENY` on every response; project file API and static files are realpath-bounded; employee shell is an allowlist (`runOnce` in `office/server.js`); GitHub token is DPAPI-encrypted on Windows (`office/tokenstore.js`).
+- Every agent has `disallowedTools`; employee runs get a `PreToolUse` hook (`office/guard.js`) limiting read/write folders per employee (`WRITE_DIRS` in `office/pipeline.js`). Bash of code employees is allowlisted but not path-guarded.
+- Untrusted text (client request, failure reports, inquiries, web) is fenced in `<untrusted_input>`; sales/account-manager get `pricing.public.json` / `company/catalog.public.json` without `min_price`.
+- Skill evolution: monitoring proposes rules in `monitoring/skill-proposals.json`; they reach `skills/` only after the owner approves the gate in the Projects page. Per-project metrics go to `company/metrics.jsonl` (git-ignored). Fix loops: max 2 per reviewer and 3 in total, then `needs_approval`.
+- CI (`.github/workflows/test.yml`): ubuntu + windows, Node 22, `node office/check-syntax.js` then `node --test office/test/*.test.js`. Repo files are LF (`.gitattributes`). Tests must never start a real tunnel or hit the network.
 
 ## Hard rules
 - Never send, publish, spend money, or contact anyone without the owner's explicit approval.
