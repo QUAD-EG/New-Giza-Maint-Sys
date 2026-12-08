@@ -19,7 +19,7 @@ function mk(over = {}) {
     spawn: (bin, args) => {
       calls.push([bin, ...args].join(' '));
       const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.kill = () => {};
-      if (/setup/.test(bin)) setImmediate(() => { state.installed = true; p.emit('exit', 0); });
+      if (/setup/.test(args.join(' '))) setImmediate(() => { state.installed = true; p.emit('exit', 0); });
       else setImmediate(() => p.stderr.emit('data', 'To authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc123\n'));
       state.proc = p; return p;
     },
@@ -28,7 +28,7 @@ function mk(over = {}) {
       if (args[0] === 'status') return { code: 0, out: JSON.stringify({ BackendState: state.backend, Self: { DNSName: 'quad-pc.taileac089.ts.net.' } }), err: '' };
       if (args[0] === 'serve' && args[1] === 'status') return { code: 0, out: state.serving ? 'https://quad-pc.taileac089.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8765\n' : 'No serve config', err: '' };
       if (args[0] === 'serve' && args[1] === '--bg') { state.serving = true; return { code: 0, out: '', err: '' }; }
-      if (args[0] === 'serve' && args[1] === 'reset') { state.serving = false; return { code: 0, out: '', err: '' }; }
+      if (args[0] === 'serve' && args[2] === 'off') { state.serving = false; return { code: 0, out: '', err: '' }; }
       return { code: 1, out: '', err: 'x' };
     },
     ...over,
@@ -45,7 +45,7 @@ test('full flow: missing -> install -> login URL -> serve -> url -> stop', async
   let s = await ts.status();
   assert.equal(s.installed, true); assert.equal(s.signedIn, false);
   assert.ok(calls.includes('download'));
-  assert.ok(calls.some((c) => /tailscale-setup\.exe \/quiet/.test(c)));
+  assert.ok(calls.some((c) => /start "" \/wait .*tailscale-setup\.exe" \/quiet/.test(c)));
   assert.equal((await ts.serve()).ok, false); // not signed in yet
   ts.login(); await tick();
   s = await ts.status();

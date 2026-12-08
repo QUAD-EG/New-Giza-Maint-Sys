@@ -18,7 +18,7 @@ function defaultDeps(dataDir) {
     run: (bin, args, timeout = 20000) => new Promise((resolve) => {
       execFile(bin, args, { timeout, windowsHide: true }, (err, out, errOut) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out || ''), err: String(errOut || '') }));
     }),
-    spawn: (bin, args) => spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }),
+    spawn: (bin, args) => spawn(bin, args, { windowsHide: true, windowsVerbatimArguments: /cmd(\.exe)?$/i.test(bin), stdio: ['ignore', 'pipe', 'pipe'] }),
     download: (url, dest, hops = 0) => new Promise((resolve, reject) => {
       if (hops > 5) return reject(new Error('too many redirects'));
       https.get(url, { headers: { 'User-Agent': 'quad-office' } }, (res) => {
@@ -91,7 +91,8 @@ module.exports = function makeTailscale({ dataDir, port: initPort, log, deps }) 
         log('tailscale: downloading installer');
         await d.download(INSTALLER_URL, dest);
         st.progress = 50;
-        const p = d.spawn(dest, ['/quiet']); // Windows shows its own admin (UAC) prompt
+        // `start` goes through ShellExecute, so Windows shows its own admin (UAC) prompt; plain spawn would fail with EACCES.
+        const p = d.spawn(d.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"start "" /wait "' + dest + '" /quiet"']);
         const code = await new Promise((res) => { p.on('error', () => res(-1)); p.on('exit', (c) => res(c)); });
         for (let i = 0; i < 20 && !find(); i++) await new Promise((r) => setTimeout(r, d.pollMs === undefined ? 1500 : d.pollMs));
         if (!find()) throw new Error(code === 0 ? 'التثبيت خلص بس الأداة مش ظاهرة' : 'التثبيت اتلغى أو فشل (' + code + ')');
@@ -146,7 +147,7 @@ module.exports = function makeTailscale({ dataDir, port: initPort, log, deps }) 
     if (loginProc) { try { loginProc.kill(); } catch { /* gone */ } loginProc = null; }
     st = { phase: 'idle', error: null, loginUrl: null, progress: 0 };
     if (!bin) return { ok: true };
-    const r = await d.run(bin, ['serve', 'reset']);
+    const r = await d.run(bin, ['serve', '--https=443', 'off']);
     return r.code === 0 ? { ok: true } : { ok: false, error: (r.err || r.out).trim().slice(0, 200) };
   }
 

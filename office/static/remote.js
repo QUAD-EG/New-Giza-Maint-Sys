@@ -49,20 +49,21 @@
       $('#rmOff').onclick = function () { api('/api/remote/config', { enabled: !s.enabled }).then(paint); };
   }
 
-  var tsPopup = null, tsSent = false;
+  var tsPopup = null, tsSent = false, paintTok = 0;
+  function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function tsPost(k) { return api('/api/remote/ts/' + k, {}); }
   function paintTs(box, s) {
-    var wrap = el('<div class="rmt"><div id="tsBody">…</div></div>'); box.appendChild(wrap);
+    var tok = ++paintTok; var wrap = el('<div class="rmt"><div id="tsBody">…</div></div>'); box.appendChild(wrap);
     api('/api/remote/ts/status').then(function (t) {
-      var b = $('#tsBody'); if (!b) return; var h = '', again = false;
+      var b = $('#tsBody'); if (!b || tok !== paintTok) return; var h = '', again = false;
       var dot = function (c, tx) { return '<div class="tsst"><i style="background:' + c + '"></i>' + tx + '</div>'; };
       if (t.platform !== 'win32') h = dot('#94a3b8', 'Tailscale تلقائي على ويندوز بس') + '<button id="tsTun" type="button">استخدم الرابط المؤقت</button>';
       else if (t.phase === 'installing') { h = dot('#f59e0b', 'جارٍ تحميل وتثبيت Tailscale… وافق على رسالة الويندوز لو ظهرت'); again = true; }
-      else if (!t.installed) h = dot('#94a3b8', 'Tailscale مش متسطّب') + '<button id="tsInst" class="primary" type="button">تحميل وتثبيت Tailscale</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
+      else if (!t.installed) h = dot('#94a3b8', 'Tailscale مش متسطّب') + '<button id="tsInst" class="primary" type="button">تحميل وتثبيت Tailscale</button>' + (t.error ? '<div class="errors">' + esc(t.error) + '</div>' : '');
       else if (!t.signedIn) {
-        if (t.phase === 'logging-in') { h = dot('#f59e0b', t.loginUrl ? 'كمّل تسجيل الدخول في النافذة' : 'جارٍ التحضير…'); again = true; if (t.loginUrl && !tsSent) { tsSent = true; if (tsPopup && !tsPopup.closed) tsPopup.location.href = t.loginUrl; else h += '<a class="primary linkbtn" target="tsl" href="' + t.loginUrl.replace(/"/g, '') + '">افتح صفحة الدخول</a>'; } }
-        else h = dot('#94a3b8', 'Tailscale متسطّب ومحتاج تسجيل دخول') + '<button id="tsLogin" class="primary" type="button">تسجيل دخول Tailscale</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
-      } else if (!t.serving) h = dot('#f59e0b', 'مسجّل دخول' + (t.dns ? ' (' + t.dns + ')' : '')) + '<button id="tsServe" class="primary" type="button">شغّل الرابط</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
+        if (t.phase === 'logging-in') { h = dot('#f59e0b', t.loginUrl ? 'كمّل تسجيل الدخول في النافذة' : 'جارٍ التحضير…'); again = true; if (t.loginUrl) { if (tsPopup && !tsPopup.closed) { if (!tsSent) { tsSent = true; tsPopup.location.href = t.loginUrl; } } else h += '<a class="primary linkbtn" target="tsl" href="' + esc(t.loginUrl) + '">افتح صفحة الدخول</a>'; } }
+        else h = dot('#94a3b8', 'Tailscale متسطّب ومحتاج تسجيل دخول') + '<button id="tsLogin" class="primary" type="button">تسجيل دخول Tailscale</button>' + (t.error ? '<div class="errors">' + esc(t.error) + '</div>' : '');
+      } else if (!t.serving) h = dot('#f59e0b', 'مسجّل دخول' + (t.dns ? ' (' + esc(t.dns) + ')' : '')) + '<button id="tsServe" class="primary" type="button">شغّل الرابط</button>' + (t.error ? '<div class="errors">' + esc(t.error) + '</div>' : '');
       else h = dot('#22c55e', 'شغّال') + '<div class="qr" id="tsQr"></div><div class="url" id="tsUrl"></div><button id="tsCopy" type="button">نسخ الرابط</button><div class="note">على الموبايل: نزّل Tailscale، وادخل بنفس الحساب، وافتح الرابط، وسجّل بكلمة السر.</div><button id="tsStop" type="button" class="danger">إيقاف</button>';
       if (t.platform === 'win32' && !t.serving) h += '<button id="tsTun" type="button">استخدم رابط مؤقت بدل Tailscale</button>';
       b.innerHTML = h;

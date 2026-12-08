@@ -88,7 +88,11 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
     if (!h) return false;
     return h.endsWith('.trycloudflare.com') || h.endsWith('.ts.net') || (cfg.publicHost && h === String(cfg.publicHost).toLowerCase());
   }
-  const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.headers['tailscale-user-login'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?');
+  const clientIp = (req) => {
+    // Header trust depends on the path in: Cloudflare sets cf-connecting-ip; Tailscale serve does not, so there the client-controlled header is ignored.
+    if (/\.ts\.net(:\d+)?$/i.test(String(req.headers.host || ''))) return String(req.headers['tailscale-user-login'] || String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() || req.socket.remoteAddress || '?');
+    return String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '?');
+  };
   const originOk = (req) => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host.toLowerCase() === String(req.headers.host || '').toLowerCase(); } catch { return false; } };
 
   // ---- tunnel ----
@@ -158,8 +162,8 @@ module.exports = function makeRemote({ dataDir, port: initPort, log }) {
     return { mode: mode(), hasPassword: hasPassword(), enabled: cfg.enabled !== false, phase: tun.phase, url: tun.url, error: tun.error, stable: Boolean(cfg.tunnelToken && cfg.publicHost), publicHost: cfg.publicHost || '' };
   }
   function configure(b) {
-    if (b.mode === 'tunnel' || b.mode === 'tailscale') { cfg.mode = b.mode; if (b.mode === 'tailscale') stopTunnel(); }
-    if (typeof b.enabled === 'boolean') { cfg.enabled = b.enabled; if (!b.enabled) stopTunnel(); }
+    if (b.mode === 'tunnel' || b.mode === 'tailscale') { cfg.mode = b.mode; if (b.mode === 'tailscale') stopTunnel(); else ts.stop().catch(() => {}); }
+    if (typeof b.enabled === 'boolean') { cfg.enabled = b.enabled; if (!b.enabled) { stopTunnel(); ts.stop().catch(() => {}); } }
     if (typeof b.publicHost === 'string' && typeof b.tunnelToken === 'string') {
       const h = b.publicHost.trim().toLowerCase(), t = b.tunnelToken.trim();
       if (!h && !t) { delete cfg.publicHost; delete cfg.tunnelToken; stopTunnel(); }
