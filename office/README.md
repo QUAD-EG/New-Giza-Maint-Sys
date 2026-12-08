@@ -13,3 +13,8 @@ Chat and meeting notes are stored in office/data/ (git-ignored). /company passes
 - Meetings are group chats (`meet-<id>` channels). Employees reply from one Claude call; "end meeting" makes the manager write minutes (summary, decisions, tasks with owner and date) into the meeting file and `office/data/manager-tasks.json`.
 - All chats can use WebSearch/WebFetch (read-only). No Bash/Write; sending, publishing, money and accounts still need Amr's own words.
 - Voice input: `static/voice.js` (Web Speech ar-EG, asks for the mic first, shows clear errors). Tests: `node --test office/test/manager.test.js` (Claude run is stubbed).
+
+## Desktop UI and in-app sign-in (2026-12-08)
+- The 3D office is always the background. Every section is a floating glass window (drag by the title bar, resize from the corner, "–" or Esc minimizes to the dock). Positions are remembered (localStorage `quad.win.v1`). Code: `static/desk.js`.
+- One icon: the first run of `start-office.vbs` puts a "QUAD" shortcut (icon `static/quad.ico`) on the desktop.
+- Claude sign-in: dock button "Claude" (green = signed in). `office/auth.js` runs `claude auth status` and `claude auth login`; `BROWSER` points at a shim that only records the sign-in URL, and the app opens it in its own popup window. The CLI's localhost callback finishes the login; pasting a code is the fallback. claude.ai cannot be embedded in an iframe, so the popup is the closest in-app option. No token is read or stored by the office.

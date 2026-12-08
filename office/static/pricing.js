@@ -24,22 +24,13 @@
   }
   function setDirty(v) { dirty = v; $('#dirty').hidden = !v; if (v) $('#saved').textContent = ''; }
 
-  /* ---------- tabs ---------- */
-  document.querySelectorAll('[data-tab]').forEach(function (b) {
-    b.onclick = function () {
-      document.querySelectorAll('[data-tab]').forEach(function (x) {
-        var on = x === b; x.setAttribute('aria-selected', on);
-        $('#tab-' + x.dataset.tab).hidden = !on;
-      });
-    };
-  });
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------- waiting ---------- */
   function loadWaiting() {
     fetch('/api/waiting?scope=all').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
       var items = Array.isArray(j) ? j : (j.items || j.waiting || []);
-      $('#waitCount').textContent = items.length;
+      $('#waitCount').textContent = items.length; $('#waitCount').classList.toggle('zero', !items.length);
       var l = $('#waitList'); l.textContent = '';
       if (!items.length) l.appendChild(el('div', { 'class': 'empty', text: 'مفيش حاجة مستنياك' }));
       [['pricing', 'الأسعار'], ['other', 'موافقات تانية']].forEach(function (g) {
@@ -56,9 +47,9 @@
       });
     }).catch(function () { $('#waitCount').textContent = '؟'; $('#waitList').textContent = 'تعذّر تحميل القائمة'; });
   }
-  $('#waitBtn').onclick = function () { var p = $('#waitPanel'); p.hidden = !p.hidden; if (!p.hidden) loadWaiting(); };
-  $('#waitClose').onclick = function () { $('#waitPanel').hidden = true; $('#waitBtn').focus(); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('#waitPanel').hidden = true; });
+  new MutationObserver(function () { if (!$('#waitPanel').hidden) loadWaiting(); }).observe($('#waitPanel'), { attributes: true, attributeFilter: ['hidden'] });
+  loadWaiting(); setInterval(function () { if (!document.hidden) loadWaiting(); }, 30000);
+  $('#waitClose').onclick = function () { $('#waitPanel').hidden = true; };
 
   /* ---------- load ---------- */
   function load() {

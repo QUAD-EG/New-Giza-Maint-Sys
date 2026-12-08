@@ -80,7 +80,7 @@
           typing.textContent = '';
           if (st.typing) { typing.hidden = false; typing.append(el('span', { 'class': 'dots', 'aria-hidden': 'true' }, '●●●'), document.createTextNode(' ' + who + ' بيكتب…')); }
           else if (!st.available) { typing.hidden = false; typing.textContent = 'Claude Code مش متسطّب على الجهاز، فالموظفين مش هيردوا هنا لوحدهم.'; }
-          else if (st.error && /401|login|not logged|sign/i.test(st.error)) { typing.hidden = false; typing.textContent = 'Claude مش مسجّل دخول. '; loginBtn(); }
+          else if (st.error && /401|login|not logged|sign/i.test(st.error)) { typing.hidden = false; typing.textContent = 'Claude مش مسجّل. '; loginBtn(); }
           else if (st.error) { typing.hidden = false; typing.textContent = 'الرد ماوصلش: ' + st.error; }
           else typing.hidden = true;
           clearTimeout(fast); if (st.typing) fast = setTimeout(poll, 1500);
@@ -88,14 +88,8 @@
     }
     function loginBtn() {
       if (typing.querySelector('button')) return;
-      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'افتح شباك تسجيل الدخول';
-      b.onclick = function () {
-        b.disabled = true;
-        fetch('/api/claude/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-          .then(function (x) { typing.firstChild.textContent = x.ok ? x.j.note_ar + ' ' : 'تعذّر الفتح: ' + ((x.j.errors || [])[0] || ''); b.disabled = false; })
-          .catch(function () { b.disabled = false; });
-      };
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'تسجيل الدخول';
+      b.onclick = function () { if (window.QuadAuth) window.QuadAuth.open(); };
       typing.appendChild(b);
     }
     function send() {

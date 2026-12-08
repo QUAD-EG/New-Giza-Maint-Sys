@@ -292,6 +292,8 @@ function childEnv() {
   return env;
 }
 
+const auth = require('./auth')({ findClaude, childEnv, dataDir: DATA, log: logClaude });
+
 async function replyFor(ch) {
   if (ch === 'manager') return manager.replyManager(ch);
   if (ch.startsWith('meet-')) return manager.replyMeeting(ch.slice(5));
@@ -499,22 +501,20 @@ function handle(req, res) {
     if (urlPath === '/api/tasks') { const pid = new URLSearchParams(query).get('plan'); return send(res, 200, plans.listTasks(pid && /^[0-9a-z]+$/.test(pid) ? pid : null)); }
     if (urlPath === '/api/version') return send(res, 200, { build: BUILD });
     if (urlPath === '/api/claude') { const p = findClaude(); return send(res, 200, { available: Boolean(p), path: p }); }
+    if (urlPath === '/api/claude/status') return auth.status(query.includes('force=1')).then((v) => send(res, 200, v));
+    if (urlPath === '/api/claude/login') return send(res, 200, auth.poll());
     if (urlPath.startsWith('/api/')) return send(res, 404, { errors: ['not found'] });
     return serveStatic(res, urlPath);
   }
 
   if (method === 'POST' && urlPath === '/api/claude/login') {
-    // Opens a visible console window running `claude` so the owner can sign in (no PowerShell needed).
-    const bin = findClaude();
-    if (!bin) return send(res, 404, { errors: ['Claude Code not found on this computer'] });
-    if (process.platform !== 'win32') return send(res, 400, { errors: ['sign-in window is for Windows'] });
-    const child = require('child_process').spawn('cmd.exe', ['/c', 'start', '"Claude login"', 'cmd.exe', '/k', `"${bin}" --settings "${path.join(__dirname, 'chat-settings.json')}"`],
-      { cwd: ROOT, windowsHide: false, detached: true, stdio: 'ignore', windowsVerbatimArguments: true });
-    child.on('error', () => {});
-    child.unref();
-    logClaude(`login window opened (bin=${bin})`);
-    return send(res, 200, { ok: true, note_ar: 'اتفتح شباك Claude. اكتب /login فيه وسجّل دخول، وبعدين ارجع للمكتب.' });
+    const r = auth.start();
+    return send(res, r.ok ? 200 : 404, r.ok ? { ok: true } : { errors: [r.error] });
   }
+  if (method === 'POST' && urlPath === '/api/claude/login/code') {
+    return readBody(req, res, (d) => (auth.code(String(d && d.code || '')) ? send(res, 200, { ok: true }) : send(res, 400, { errors: ['bad code or no login running'] })));
+  }
+  if (method === 'POST' && urlPath === '/api/claude/login/cancel') { auth.stop(); return send(res, 200, { ok: true }); }
 
   if (method === 'POST' && urlPath === '/api/ping') {
     // Heartbeat from the office tab. The server stops itself when the tab goes quiet.
