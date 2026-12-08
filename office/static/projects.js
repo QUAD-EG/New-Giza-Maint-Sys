@@ -108,8 +108,9 @@
   }
   function loadProjects() {
     var box = $('#pjList');
-    fetch('/api/projects').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
+    fetch('/api/projects', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
       box.textContent = '';
+      var t = new Date(); box.appendChild(el('small', { 'class': 'pj-upd', text: 'آخر تحديث: ' + t.toLocaleTimeString('ar-EG') }));
       if (!list.length) { box.appendChild(el('div', { 'class': 'empty', text: 'مفيش مشاريع لسه. ابعت طلب عميل جديد.' })); return; }
       list.forEach(function (p) {
         var wait = p.state === 'waiting_approval' || p.state === 'needs_approval';
@@ -153,11 +154,11 @@
   function visible() { return !$('#tab-projects').hidden && !document.hidden; }
   function tick() { if (visible()) loadProjects(); }
   function loadAgents() {
-    return fetch('/api/agents').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (a) { agents = Array.isArray(a) ? a : (a.agents || []); }).catch(function () { agents = []; });
+    return fetch('/api/agents', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (a) { agents = Array.isArray(a) ? a : (a.agents || []); }).catch(function () { agents = []; });
   }
   document.querySelector('[data-tab="projects"]').addEventListener('click', function () {
     (agents.length ? Promise.resolve() : loadAgents()).then(function () { tick(); });
-    if (!timer) timer = setInterval(tick, 5000);
+    if (!timer) timer = setInterval(tick, 3000);
   });
   document.addEventListener('visibilitychange', function () { if (visible()) tick(); });
 })();

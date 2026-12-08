@@ -177,6 +177,10 @@ function agents() {
         updated: iso(new Date(best.mt)),
       });
     }
+    // A desk left "running" by a cut-off run (placeholder stage.json) must not look busy when nothing is running its project.
+    if (item.status === 'running' && item.project && item.project !== 'company' && !pipeline.isRunning(item.project)) {
+      item.status = 'idle'; item.summary_ar = 'الشغل وقف في النص. دوس «حاول تاني» في المشاريع';
+    }
     out.push(item);
   }
   return out;
@@ -696,7 +700,7 @@ function handle(req, res) {
     return readBody(req, res, (d) => {
       lastPing = Date.now(); pinged = true;
       if (d && d.first === true) pageLoads += 1;
-      send(res, 200, { ok: true });
+      send(res, 200, { ok: true, build: BUILD });
     });
   }
 
@@ -838,7 +842,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-7'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-8'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {
