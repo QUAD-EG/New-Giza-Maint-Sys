@@ -23,6 +23,25 @@ tags: ["task-decomposition", "decomposition", "tasks", "acceptance-criteria", "s
 default_agent: "orchestrator"
 ---
 
+## Quick Checklist (task decomposition, QUAD stack) - read this first
+Stack: zero-dependency Node.js + SQLite, Arabic/RTL clients. Each item is pass/fail; the long guide below is reference only.
+
+- [ ] Start from one epic/story sentence and the acceptance criteria from `requirements/spec.json`; no criteria = stop and ask (`needs_approval`).
+- [ ] INVEST check first: a story that is already Small, Testable and valuable is NOT split. FAIL on splitting for its own sake.
+- [ ] Every slice is a vertical slice (UI + API + data) that a user could see working; FAIL on layer-only tasks like "build all tables".
+- [ ] Each slice has: one owner agent, 1-3 acceptance conditions, an estimate in hours, and dependencies by ID.
+- [ ] Try the splitting patterns in order and stop at the first that works: workflow steps, CRUD operations, business-rule variations, data variations, input methods, major effort, simple/complex, defer performance, spike.
+- [ ] Largest slice <= 1 working day for one agent; anything bigger is split again or marked as a spike.
+- [ ] Must-have slices come first; nice-to-haves are explicitly labeled and can be dropped without breaking must-haves.
+- [ ] Uncertain or unknown technology becomes a time-boxed spike with a written question and an exit decision.
+- [ ] No orphan: every requirement ID maps to >= 1 slice and every slice maps to a requirement ID.
+- [ ] Dependencies form a DAG (no cycles); parallel work is listed separately.
+- [ ] Result is written to `orchestrator/plan.json` + `timeline.csv`; deadline never changed silently (conflict = flagged question).
+- [ ] Run Cynefin check: complex/unknown work gets a probe/spike first, not a detailed plan.
+- [ ] Stakeholder-facing wording: each slice title says the user outcome in plain words (Arabic for the client summary).
+
+---
+
 
 ## Purpose
 Guide product managers through breaking down epics into user stories using Richard Lawrence's complete Humanizing Work methodology—a systematic, flowchart-driven approach that applies 9 splitting patterns sequentially. Use this to identify which pattern applies, split while preserving user value, and evaluate splits based on what they reveal about low-value work you can eliminate. This ensures vertical slicing (end-to-end value) rather than horizontal slicing (technical layers).
