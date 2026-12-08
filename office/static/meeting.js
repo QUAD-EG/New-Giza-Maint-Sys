@@ -37,10 +37,11 @@
         x.onclick = function (e) {
           e.stopPropagation();
           if (!x.classList.contains('ask')) { x.classList.add('ask'); x.textContent = 'تأكيد الحذف؟'; setTimeout(function () { x.classList.remove('ask'); x.textContent = '✕'; }, 3000); return; }
-          fetch('/api/meetings/' + encodeURIComponent(m.id), { method: 'DELETE' }).then(function () {
-            if (cur && cur.id === m.id) { cur = null; if (chat) { chat.stop(); chat = null; } $('mtRoom').hidden = true; $('mtEmpty').hidden = false; }
+          fetch('/api/meetings/' + encodeURIComponent(m.id), { method: 'DELETE' }).then(function (r) {
+            if (!r.ok) throw 0;
+            if (cur && cur.id === m.id) { cur = null; if (chat) { chat.stop(); chat = null; } $('mtRoom').hidden = true; $('mtEmpty').hidden = false; if (synth) synth.cancel(); }
             loadList();
-          });
+          }).catch(function () { msg('الحذف ماتمش. جرّب تاني.', true); });
         };
         it.append(x);
         box.append(it);
@@ -59,6 +60,7 @@
         $('mtEnd').hidden = !open; $('mtEnd').disabled = false; $('mtEnd').textContent = 'إنهاء الاجتماع';
         if (switched || !chat) {
           if (chat) chat.stop();
+          if (synth) synth.cancel();
           seen = -1;
           chat = C.mount($('mtChat'), 'meet-' + m.id, { typingName: 'الفريق', readOnly: !open, onMessages: speakNew });
           chat.start();

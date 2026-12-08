@@ -1,7 +1,8 @@
 (function () {
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
-  var agents = [], timer = null, pending = null;
+  var agents = [], timer = null, pending = null, shellTimer = null, loadingProjects = false, loadingGates = false;
+  function safeUrl(u) { try { var x = new URL(String(u), location.href); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null; } catch (e) { return null; } }
   var STATE = { waiting_approval: 'مستني موافقتك', needs_approval: 'مستني موافقتك', running: 'شغّال', in_progress: 'شغّال', done: 'خلصان', failed: 'فشل', new: 'جديد', pending: 'جديد' };
   var STG = { done: 'خلصان', in_progress: 'شغّال', running: 'شغّال', needs_approval: 'محتاج موافقة', failed: 'فشل', skipped: 'اتخطّى' };
   var COL = { done: 'st-done', in_progress: 'st-run', running: 'st-run', needs_approval: 'st-wait', failed: 'st-fail', skipped: 'st-skip' };
@@ -20,7 +21,7 @@
   // Gate buttons: the owner's own click answers the gate (موافق / عدّل / ارفض). Text is set with textContent only.
   function post(url, body) {
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.errors && j.errors[0]) || 'فشل'); return j; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j.errors && j.errors[0]) || 'فشل'); return j; }); });
   }
   function gateBlock(id, after) {
     var note = el('input', { type: 'text', 'aria-label': 'ملاحظة أو تعديل للمشروع ' + id, placeholder: 'تعديل (اختياري للموافقة)', 'class': 'pj-note' });
@@ -29,7 +30,7 @@
       var t = note.value.trim();
       if (action === 'edit' && !t) { out.textContent = 'اكتب التعديل الأول'; return; }
       out.textContent = '…';
-      post('/api/projects/' + id + '/decision', { action: action, text: t }).then(function () { out.textContent = 'تمام'; if (after) after(); }, function (e) { out.textContent = e.message; });
+      post('/api/projects/' + encodeURIComponent(id) + '/decision', { action: action, text: t }).then(function () { out.textContent = 'تمام'; if (after) after(); }, function (e) { out.textContent = e.message; });
     }
     var yes = el('button', { type: 'button', text: 'موافق' }), edit = el('button', { type: 'button', text: 'اطلب تعديل' }), no = el('button', { type: 'button', text: 'ارفض' });
     yes.onclick = function () { go('approve'); }; edit.onclick = function () { go('edit'); }; no.onclick = function () { go('reject'); };
@@ -60,11 +61,12 @@
     }, function (e) { msg(e.message, 'pj-err'); });
   }
   function shellPoll() {
-    fetch('/api/shell/status').then(function (r) { return r.json(); }).then(function (s) {
+    clearTimeout(shellTimer); shellTimer = null;
+    fetch('/api/shell/status').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (s) {
       var t = { ready: 'Shell الموظفين جاهز ✓', downloading: 'بنجهّز Shell الموظفين (تحميل)…', extracting: 'بنجهّز Shell الموظفين (فك)…', idle: 'بنجهّز Shell الموظفين…', error: 'Shell الموظفين فشل: ' + (s.error || '') };
       $('#pjShell').textContent = s.needed ? (t[s.phase] || '') : 'Shell الموظفين جاهز ✓';
       $('#pjShellRetry').hidden = s.phase !== 'error';
-      if (s.phase !== 'ready' && s.needed) setTimeout(shellPoll, 3000);
+      if (s.phase !== 'ready' && s.needed) shellTimer = setTimeout(shellPoll, 3000);
     }).catch(function () {});
   }
   $('#pjShellRetry').onclick = function () { post('/api/shell/retry').then(shellPoll); };
@@ -73,10 +75,12 @@
     var m = $('#pjUpdMsg'), l = $('#pjGhLink');
     post('/api/update/signin').then(function (s) {
       if (s.state !== 'waiting') { m.textContent = s.msg || 'تعذّر تسجيل الدخول'; return; }
-      l.href = s.url; l.hidden = false; l.textContent = 'افتح GitHub واكتب الكود: ' + s.userCode; m.textContent = 'اكتب الكود ' + s.userCode + ' في صفحة GitHub وأنا هكمّل لوحدي';
-      try { window.open(s.url, '_blank', 'noopener'); } catch (e) { /* link shown */ }
+      var su = safeUrl(s.url);
+      if (!su) { m.textContent = 'رابط تسجيل الدخول مش صالح'; return; }
+      l.href = su; l.hidden = false; l.textContent = 'افتح GitHub واكتب الكود: ' + s.userCode; m.textContent = 'اكتب الكود ' + s.userCode + ' في صفحة GitHub وأنا هكمّل لوحدي';
+      try { window.open(su, '_blank', 'noopener'); } catch (e) { /* link shown */ }
       (function wait() {
-        fetch('/api/update/signin').then(function (r) { return r.json(); }).then(function (x) {
+        fetch('/api/update/signin').then(function (r) { if (!r.ok) throw new Error('فشل'); return r.json(); }).then(function (x) {
           if (x.state === 'waiting') return setTimeout(wait, 2500);
           l.hidden = true; if (x.state === 'done') { m.textContent = 'تم تسجيل الدخول ✓'; update(); } else m.textContent = x.msg || 'فشل تسجيل الدخول';
         }).catch(function (e) { m.textContent = e.message; });
@@ -85,11 +89,11 @@
   }
   function update() {
     var m = $('#pjUpdMsg'); m.textContent = 'بنحدّث…'; post('/api/update').then(function poll() {
-      fetch('/api/update').then(function (r) { return r.json(); }).then(function (u) {
+      fetch('/api/update').then(function (r) { if (!r.ok) throw new Error('فشل'); return r.json(); }).then(function (u) {
         if (u.running) return setTimeout(poll, 1500);
         if (u.last && u.last.needsLogin) return signIn();
         m.textContent = (u.last && u.last.msg) || '';
-      });
+      }).catch(function (e) { m.textContent = e.message; });
     }, function (e) { m.textContent = e.message; });
   }
   $('#pjUpdate').onclick = update;
@@ -126,7 +130,7 @@
       var d = el('details', {}, [el('summary', { text: 'مسودة: ' + f })]), pre = el('pre', { 'class': 'pj-file' }), done = false;
       d.addEventListener('toggle', function () {
         if (!d.open || done) return; done = true; pre.textContent = '…';
-        fetch('/api/projects/' + p.id + '/file?path=' + encodeURIComponent(f)).then(function (r) { return r.json(); })
+        fetch('/api/projects/' + encodeURIComponent(p.id) + '/file?path=' + encodeURIComponent(f)).then(function (r) { return r.json(); })
           .then(function (j) { pre.textContent = j.text || (j.errors && j.errors[0]) || ''; }, function () { pre.textContent = 'تعذّر فتح الملف'; });
       });
       d.appendChild(pre); box.appendChild(d);
@@ -135,6 +139,8 @@
   }
   function loadProjects() {
     var box = $('#pjList');
+    if (loadingProjects) return;
+    loadingProjects = true;
     fetch('/api/projects', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (list) {
       box.textContent = '';
       var t = new Date(); box.appendChild(el('small', { 'class': 'pj-upd', text: 'آخر تحديث: ' + t.toLocaleTimeString('ar-EG') }));
@@ -153,7 +159,7 @@
         var sk = p.status && p.status.kind;
         if (sk === 'queued' || sk === 'failed' || sk === 'stopped') {
           var go = el('button', { type: 'button', text: sk === 'queued' ? 'ابدأ المشروع' : 'حاول تاني (كمّل من اللي وقف)' });
-          go.onclick = function () { go.disabled = true; post('/api/projects/' + p.id + '/start').then(loadProjects, function (e) { go.textContent = e.message; }); };
+          go.onclick = function () { if (go.disabled) return; go.disabled = true; post('/api/projects/' + encodeURIComponent(p.id) + '/start').then(loadProjects, function (e) { go.textContent = e.message; go.disabled = false; }); };
           card.appendChild(go);
         }
         box.appendChild(card);
@@ -161,19 +167,21 @@
     }).catch(function () {
       box.textContent = ''; var b = el('button', { text: 'إعادة المحاولة' }); b.onclick = loadProjects;
       box.appendChild(el('div', { 'class': 'empty', role: 'alert', text: 'تعذّر تحميل المشاريع. ' }, [b]));
-    });
+    }).then(function () { loadingProjects = false; });
   }
   function nameOf(id) { for (var i = 0; i < agents.length; i++) if (agents[i].id === id) return agents[i].title_ar || id; return id; }
 
   /* ---------- gate buttons under the manager chat ---------- */
   function loadGates() {
     var box = $('#mgrGates'); if (!box || $('#tab-manager').hidden || document.hidden) return;
-    fetch('/api/waiting').then(function (r) { return r.json(); }).then(function (l) {
+    if (loadingGates) return;
+    loadingGates = true;
+    fetch('/api/waiting').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (l) {
       box.textContent = '';
       l.filter(function (w) { return w.gate; }).forEach(function (w) {
         box.appendChild(el('div', { 'class': 'pj-card' }, [el('strong', { 'class': 'pj-need', text: w.project + ': ' + (w.approval_reason || 'محتاج موافقتك') }), el('small', { text: (w.summary_ar || '') + ' — التفاصيل والمسودات في صفحة المشاريع' }), gateBlock(w.project, loadGates)]));
       });
-    }).catch(function () {});
+    }).catch(function () {}).then(function () { loadingGates = false; });
   }
   setInterval(loadGates, 5000);
 

@@ -38,7 +38,7 @@
     var vnote = el('div', { 'class': 'chat-err', role: 'status' }); vnote.hidden = true;
     form.append(lb, row, vnote); box.append(list, typing, err, form);
     var voice = window.OfficeVoice ? window.OfficeVoice.attach(ta, mic, vnote) : null;
-    var timer = null, busy = false, loaded = false, lastKey = '', fast = null;
+    var timer = null, busy = false, loaded = false, lastKey = '', fast = null, polling = false, active = true;
 
     function render(msgs) {
       var key = JSON.stringify(msgs); if (key === lastKey) return; lastKey = key;
@@ -62,20 +62,23 @@
       if (opts.onMessages) opts.onMessages(msgs);
     }
     function poll() {
+      if (polling || !active) return;
+      polling = true;
       if (!loaded) { list.textContent = ''; list.appendChild(el('div', { 'class': 'empty' }, 'جارٍ تحميل المحادثة…')); }
       fetch('/api/chat/' + encodeURIComponent(channel), { cache: 'no-store' })
         .then(function (r) { if (!r.ok) throw 0; return r.json(); })
-        .then(function (m) { err.hidden = true; render(Array.isArray(m) ? m : []); status(); })
+        .then(function (m) { if (!active) return; err.hidden = true; render(Array.isArray(m) ? m : []); status(); })
         .catch(function () {
           if (!loaded) { list.textContent = ''; list.appendChild(el('div', { 'class': 'empty' }, 'تعذّر تحميل المحادثة.')); }
           err.hidden = false; err.textContent = 'مش قادر أوصل للسيرفر. هحاول تاني.';
-        });
+        })
+        .then(function () { polling = false; });
     }
     function status() {
       fetch('/api/chat/' + encodeURIComponent(channel) + '/status', { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (st) {
-          if (!st) return;
+          if (!st || !active) return;
           var who = opts.typingName || titles[st.responder] || st.responder || 'الموظف';
           typing.textContent = '';
           if (st.typing) { typing.hidden = false; typing.append(el('span', { 'class': 'dots', 'aria-hidden': 'true' }, '●●●'), document.createTextNode(' ' + who + ' بيكتب…')); }
@@ -107,8 +110,8 @@
     function setReadOnly(on) { form.hidden = on; if (on && voice) voice.stop(); }
     if (opts.readOnly) setReadOnly(true);
     return {
-      start: function () { loaded = false; lastKey = ''; poll(); clearInterval(timer); timer = setInterval(poll, 5000); },
-      stop: function () { clearInterval(timer); timer = null; if (voice) voice.stop(); },
+      start: function () { active = true; loaded = false; lastKey = ''; poll(); clearInterval(timer); timer = setInterval(poll, 5000); },
+      stop: function () { active = false; clearTimeout(fast); fast = null; clearInterval(timer); timer = null; if (voice) voice.stop(); },
       setReadOnly: setReadOnly
     };
   }

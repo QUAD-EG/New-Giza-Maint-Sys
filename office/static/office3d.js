@@ -14,7 +14,7 @@ let renderer, scene, camera, controls, world, brain, clock = new THREE.Clock();
 let inited = false, failed = false, running = false, top = false, anim = null, T = 0;
 let data = new Map(), timer = null, selected = null, loadingData = false, dataErr = false;
 let assetsState = 'idle', assetsErr = '', people = new Map(), roomPick = [], personPick = [];
-let meetingOn = false, pendingMeeting = null;
+let ctxLost = false, meetingOn = false, pendingMeeting = null;
 
 $('o3Legend').innerHTML = Object.values(ST).map(([n, c]) => `<li><i style="background:${c}"></i>${n}</li>`).join('');
 
@@ -39,6 +39,33 @@ function resize() {
   renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 
+function disposeTemp(s) {   // free the throw-away env scene (geometries, materials, textures) once PMREM has baked it
+  s.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    (Array.isArray(o.material) ? o.material : o.material ? [o.material] : []).forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+  });
+}
+function setEnv() {
+  let pm = null, es = null;
+  try { pm = new THREE.PMREMGenerator(renderer); es = world.envScene(); if (scene.environment) scene.environment.dispose(); scene.environment = pm.fromScene(es, 0.04).texture; scene.environmentIntensity = LIGHT.env; } catch (e) { /* env is optional */ }
+  if (es) disposeTemp(es);
+  if (pm) pm.dispose();
+}
+function onContextLost(e) {
+  e.preventDefault(); ctxLost = true; running = false; showState('اتقطع عرض الـ3D (الجهاز فقد WebGL). بنحاول نرجّعه…');
+}
+function onContextRestored() {
+  ctxLost = false; setEnv(); showState(''); resize(); sync();
+}
+function teardown() {
+  running = false; clearInterval(timer); timer = null;
+  people.forEach((p) => p.dispose()); people.clear();
+  if (controls) controls.dispose();
+  if (renderer) { renderer.dispose(); renderer.domElement.remove(); }
+  renderer = null;
+}
+window.addEventListener('pagehide', (e) => { if (!e.persisted) teardown(); });
+
 function init() {
   inited = true;
   try { renderer = new THREE.WebGLRenderer({ antialias: true }); } catch (e) { renderer = null; }
@@ -55,7 +82,9 @@ function init() {
   window.__o3 = { camera, controls };
   controls.update();
   world = buildWorld(scene);
-  try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(world.envScene(), 0.04).texture; scene.environmentIntensity = LIGHT.env; } catch (e) { /* env is optional */ }
+  setEnv();
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+  renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
   roomPick = world.pickables;
   resize(); new ResizeObserver(resize).observe(wrap); setupPicking(); loadPeople();
 }
@@ -64,7 +93,7 @@ async function loadPeople() {
   assetsState = 'loading'; refreshState();
   try {
     const assets = await loadAssets();
-    people.forEach((p) => scene.remove(p.root)); people = new Map(); personPick = [];
+    people.forEach((p) => p.dispose()); people = new Map(); personPick = [];
     brain = new Brain(people); let idx = 0;
     DEPTS.forEach(([, ids]) => ids.forEach((id) => {
       const p = new Person(id, idx++, assets, brain); p.placeAt(homeSpot(id)); scene.add(p.root); people.set(id, p); personPick.push(p.proxy);
@@ -181,7 +210,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selected
 function sync() {
   const vis = !sec.hidden && !document.hidden;
   if (vis && !inited) init();
-  if (vis && !failed) {
+  if (vis && !failed && !ctxLost && renderer) {
     if (selected && thread) thread.start();
     if (!running) { running = true; clock.getDelta(); resize(); requestAnimationFrame(frame); }
     if (!timer) { load(); timer = setInterval(load, TUNE.pollMs); }
