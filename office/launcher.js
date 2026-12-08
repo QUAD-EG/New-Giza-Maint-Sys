@@ -21,7 +21,21 @@ let server = null;
 let serverExited = false;
 let stopping = false;
 
+const DATA_LOG = path.join(__dirname, 'data', 'launcher.log');
+const SERVER_LOG = path.join(__dirname, 'data', 'server.log');
+
+// Visible error: a message box (no console exists), plus the details in office/data/launcher.log.
+function fatal(text) {
+  log('FATAL ' + text);
+  try {
+    const f = path.join(os.tmpdir(), 'quad-error.vbs');
+    fs.writeFileSync(f, 'MsgBox "' + String(text).replace(/"/g, "'").replace(/\r?\n/g, '" & vbCrLf & "') + '", 16, "QUAD"');
+    spawn('wscript.exe', [f], { windowsHide: false, stdio: 'ignore', detached: true }).unref();
+  } catch (_) { /* best effort */ }
+}
+
 function log(msg) {
+  try { fs.mkdirSync(path.dirname(DATA_LOG), { recursive: true }); fs.appendFileSync(DATA_LOG, `${new Date().toISOString()} ${msg}\n`); } catch (_) { /* best effort */ }
   try { fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${msg}\n`); } catch (_) { /* best effort */ }
 }
 
@@ -75,12 +89,16 @@ function browserArgs() {
   ];
 }
 
+function openLog() {
+  try { fs.mkdirSync(path.dirname(SERVER_LOG), { recursive: true }); return fs.openSync(SERVER_LOG, 'a'); } catch (_) { return 'ignore'; }
+}
+
 function startServer() {
   server = spawn(process.execPath, [path.join(__dirname, 'server.js')], {
     cwd: PROJECT_DIR,
     env: process.env,
     windowsHide: true,
-    stdio: 'ignore',
+    stdio: ['ignore', openLog(), openLog()],
   });
   log(`server spawned pid=${server.pid}`);
   server.once('exit', (code, signal) => {
@@ -193,7 +211,9 @@ async function main() {
       else openDefaultBrowser();
       return;
     }
-    log('server did not become ready (exited or 60s timeout)');
+    let tail = '';
+    try { tail = fs.readFileSync(SERVER_LOG, 'utf8').slice(-600); } catch (_) { /* none */ }
+    fatal('The office server did not start.\nSee office\\data\\server.log\n\n' + tail);
     await shutdown(1);
     return;
   }
@@ -213,8 +233,8 @@ async function main() {
   const appearBy = Date.now() + 20000;
   while (!fs.existsSync(LOCK_FILE) && Date.now() < appearBy) await sleep(500);
   if (!fs.existsSync(LOCK_FILE)) {
-    log('browser window never appeared (20s); stopping server');
-    await shutdown(1);
+    log('browser window never appeared (20s); opening default browser, server stays running');
+    openDefaultBrowser();
     return;
   }
   let missing = 0;
@@ -241,6 +261,6 @@ process.on('exit', () => {
 });
 
 main().catch((e) => {
-  log(`launcher error: ${e && e.message}`);
+  fatal(`Launcher error: ${e && e.message}`);
   shutdown(1);
 });
