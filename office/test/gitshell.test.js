@@ -38,8 +38,12 @@ test('reuses an already extracted portable copy', async () => {
   const { gs, calls } = mk({ files: [PB] }); await gs.ensure(); assert.strictEqual(gs.status().source, 'portable'); assert.deepStrictEqual(calls, []);
 });
 test('extract failure -> error, retry works', async () => {
-  const { gs } = mk({ failExtract: true }); await gs.ensure();
+  let n = 0; const files = new Set();
+  const { gs } = mk({ deps: { exists: (p) => files.has(p), run: async () => { n++; if (n > 1) files.add(PB); return { code: 0, err: '' }; } } });
+  await gs.ensure();
   assert.strictEqual(gs.status().phase, 'error'); assert.match(gs.status().error, /bash\.exe missing/); assert.strictEqual(gs.bashPath(), null);
+  await gs.retry(); // second ensure(): extraction now succeeds
+  assert.strictEqual(n, 2); assert.strictEqual(gs.status().phase, 'ready'); assert.strictEqual(gs.bashPath(), PB);
 });
 test('network failure -> error with message', async () => {
   const { gs } = mk({ deps: { json: async () => { throw new Error('HTTP 403'); } } }); await gs.ensure();
