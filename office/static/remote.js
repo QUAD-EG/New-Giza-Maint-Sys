@@ -106,7 +106,7 @@
       if (s.enabled && s.url) {
         box.querySelector('.url').textContent = s.url; $('#rmQr').innerHTML = qrSvg(s.url);
         $('#rmCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(s.url); this.textContent = 'اتنسخ ✓'; };
-        if (!s.stable) box.appendChild(el('<div class="note">الرابط ده بيتغيّر لما اللاب توب يتقفل. لرابط ثابت: أنشئ Cloudflare tunnel مجاني والصق التوكن والنطاق تحت.</div>'));
+        if (!s.stable) box.appendChild(el('<div class="note">الرابط ده بيتغيّر لما اللاب توب يتقفل. الرابط بيتجدّد تلقائي وبيظهر هنا في الكود، فمفيش حاجة مطلوبة منك.</div>'));
       }
       settings(box, s);
       if (s.enabled && !s.url) timer = setTimeout(function () { if (!sec.hidden) paint(); }, 2500);

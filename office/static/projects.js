@@ -69,16 +69,30 @@
   }
   $('#pjShellRetry').onclick = function () { post('/api/shell/retry').then(shellPoll); };
   shellPoll();
-  $('#pjUpdate').onclick = function () {
+  function signIn() {
+    var m = $('#pjUpdMsg'), l = $('#pjGhLink');
+    post('/api/update/signin').then(function (s) {
+      if (s.state !== 'waiting') { m.textContent = s.msg || 'تعذّر تسجيل الدخول'; return; }
+      l.href = s.url; l.hidden = false; l.textContent = 'افتح GitHub واكتب الكود: ' + s.userCode; m.textContent = 'اكتب الكود ' + s.userCode + ' في صفحة GitHub وأنا هكمّل لوحدي';
+      try { window.open(s.url, '_blank', 'noopener'); } catch (e) { /* link shown */ }
+      (function wait() {
+        fetch('/api/update/signin').then(function (r) { return r.json(); }).then(function (x) {
+          if (x.state === 'waiting') return setTimeout(wait, 2500);
+          l.hidden = true; if (x.state === 'done') { m.textContent = 'تم تسجيل الدخول ✓'; update(); } else m.textContent = x.msg || 'فشل تسجيل الدخول';
+        }).catch(function (e) { m.textContent = e.message; });
+      })();
+    }, function (e) { m.textContent = e.message; });
+  }
+  function update() {
     var m = $('#pjUpdMsg'); m.textContent = 'بنحدّث…'; post('/api/update').then(function poll() {
       fetch('/api/update').then(function (r) { return r.json(); }).then(function (u) {
-        if (u.running) return setTimeout(poll, 1500); m.textContent = (u.last && u.last.msg) || '';
+        if (u.running) return setTimeout(poll, 1500);
+        if (u.last && u.last.needsLogin) return signIn();
+        m.textContent = (u.last && u.last.msg) || '';
       });
     }, function (e) { m.textContent = e.message; });
-  };
-  $('#pjTokSave').onclick = function () {
-    post('/api/update/token', { token: $('#pjTok').value }).then(function () { $('#pjTok').value = ''; $('#pjUpdMsg').textContent = 'اتحفظ ✓ دوس تحديث'; }, function (e) { $('#pjUpdMsg').textContent = e.message; });
-  };
+  }
+  $('#pjUpdate').onclick = update;
   $('#pjYes').onclick = send; $('#pjNo').onclick = cancel;
   $('#pjNewForm').onsubmit = function (e) {
     e.preventDefault(); var v = $('#pjReq').value.trim();
