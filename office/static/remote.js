@@ -36,6 +36,52 @@
     return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   }
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d; }
+  function settings(box, s) {
+      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
+        '<input id="rmHost" dir="ltr" placeholder="النطاق الثابت (اختياري)" value="' + (s.publicHost || '').replace(/[^a-z0-9.-]/g, '') + '"><input id="rmTok" dir="ltr" type="password" placeholder="Tunnel token (اختياري)"><button id="rmTun" type="button">حفظ الرابط الثابت</button>' +
+        '<button id="rmAll" type="button">اطرد كل الأجهزة</button><button id="rmOff" type="button" class="danger">' + (s.enabled ? 'قفل الدخول من بره' : 'تفعيل') + '</button><div id="rmMsg2" class="note" aria-live="polite"></div></div></details>');
+      box.appendChild(more);
+      var say = function (t) { $('#rmMsg2').textContent = t; };
+      if ($('#rmOn')) $('#rmOn').onclick = function () { api('/api/remote/config', { enabled: true }).then(paint); };
+      $('#rmChg').onclick = function () { api('/api/remote/password', { current: $('#rmCur').value, password: $('#rmNew').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتغيّرت ✓'); }); };
+      $('#rmTun').onclick = function () { api('/api/remote/config', { publicHost: $('#rmHost').value, tunnelToken: $('#rmTok').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتحفظ ✓'); paint(); }); };
+      $('#rmAll').onclick = function () { api('/api/remote/logout-all', {}).then(function () { say('تم ✓'); }); };
+      $('#rmOff').onclick = function () { api('/api/remote/config', { enabled: !s.enabled }).then(paint); };
+  }
+
+  var tsPopup = null, tsSent = false;
+  function tsPost(k) { return api('/api/remote/ts/' + k, {}); }
+  function paintTs(box, s) {
+    var wrap = el('<div class="rmt"><div id="tsBody">…</div></div>'); box.appendChild(wrap);
+    api('/api/remote/ts/status').then(function (t) {
+      var b = $('#tsBody'); if (!b) return; var h = '', again = false;
+      var dot = function (c, tx) { return '<div class="tsst"><i style="background:' + c + '"></i>' + tx + '</div>'; };
+      if (t.platform !== 'win32') h = dot('#94a3b8', 'Tailscale تلقائي على ويندوز بس') + '<button id="tsTun" type="button">استخدم الرابط المؤقت</button>';
+      else if (t.phase === 'installing') { h = dot('#f59e0b', 'جارٍ تحميل وتثبيت Tailscale… وافق على رسالة الويندوز لو ظهرت'); again = true; }
+      else if (!t.installed) h = dot('#94a3b8', 'Tailscale مش متسطّب') + '<button id="tsInst" class="primary" type="button">تحميل وتثبيت Tailscale</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
+      else if (!t.signedIn) {
+        if (t.phase === 'logging-in') { h = dot('#f59e0b', t.loginUrl ? 'كمّل تسجيل الدخول في النافذة' : 'جارٍ التحضير…'); again = true; if (t.loginUrl && !tsSent) { tsSent = true; if (tsPopup && !tsPopup.closed) tsPopup.location.href = t.loginUrl; else h += '<a class="primary linkbtn" target="tsl" href="' + t.loginUrl.replace(/"/g, '') + '">افتح صفحة الدخول</a>'; } }
+        else h = dot('#94a3b8', 'Tailscale متسطّب ومحتاج تسجيل دخول') + '<button id="tsLogin" class="primary" type="button">تسجيل دخول Tailscale</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
+      } else if (!t.serving) h = dot('#f59e0b', 'مسجّل دخول' + (t.dns ? ' (' + t.dns + ')' : '')) + '<button id="tsServe" class="primary" type="button">شغّل الرابط</button>' + (t.error ? '<div class="errors">' + t.error + '</div>' : '');
+      else h = dot('#22c55e', 'شغّال') + '<div class="qr" id="tsQr"></div><div class="url" id="tsUrl"></div><button id="tsCopy" type="button">نسخ الرابط</button><div class="note">على الموبايل: نزّل Tailscale، وادخل بنفس الحساب، وافتح الرابط، وسجّل بكلمة السر.</div><button id="tsStop" type="button" class="danger">إيقاف</button>';
+      if (t.platform === 'win32' && !t.serving) h += '<button id="tsTun" type="button">استخدم رابط مؤقت بدل Tailscale</button>';
+      b.innerHTML = h;
+      var on = function (id, f) { var x = $('#' + id); if (x) x.onclick = f; };
+      on('tsInst', function () { tsPost('install').then(function () { paint(); }); });
+      on('tsLogin', function () {
+        tsSent = false; tsPopup = window.open('', 'ts-login', 'popup=yes,width=520,height=720');
+        if (tsPopup) { try { tsPopup.document.body.style.cssText = 'font:16px sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#111;color:#fff'; tsPopup.document.body.textContent = '…'; } catch (e) { /* ignore */ } }
+        tsPost('login').then(function () { paint(); });
+      });
+      on('tsServe', function () { this.disabled = true; tsPost('serve').then(function (j) { if (j.errors) b.insertAdjacentHTML('beforeend', '<div class="errors"></div>'), b.lastChild.textContent = j.errors[0]; else paint(); }); });
+      on('tsStop', function () { tsPost('stop').then(function () { paint(); }); });
+      on('tsTun', function () { api('/api/remote/config', { mode: 'tunnel' }).then(paint); });
+      if (t.serving && t.url) { $('#tsQr').innerHTML = qrSvg(t.url); $('#tsUrl').textContent = t.url; $('#tsCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(t.url); this.textContent = 'اتنسخ ✓'; }; }
+      if (t.signedIn && tsPopup && !tsPopup.closed) { try { tsPopup.close(); } catch (e) { /* ignore */ } }
+      if (again) timer = setTimeout(function () { if (!sec.hidden) paint(); }, 2000);
+    });
+    settings(box, s);
+  }
   function paint() {
     clearTimeout(timer);
     api('/api/remote/status').then(function (s) {
@@ -48,25 +94,18 @@
         return;
       }
       var h = '';
+      if (s.enabled && s.mode === 'tailscale') { paintTs(box, s); return; }
       if (!s.enabled) h += '<div>الدخول من بره مقفول</div><button id="rmOn" class="primary" type="button">تفعيل</button>';
       else if (s.url) h += '<div class="qr" id="rmQr"></div><div class="url">' + '</div><button id="rmCopy" type="button">نسخ الرابط</button><div class="note">امسح الكود بالموبايل، سجّل بكلمة السر، وبعدين من كروم اختار «تثبيت» عشان الأيقونة.</div>';
       else h += '<div>' + (s.phase === 'error' ? 'تعذّر تشغيل النفق: ' + (s.error || '') : s.phase === 'downloading' ? 'بنحمّل أداة النفق (مرة واحدة)…' : 'جارٍ تشغيل الرابط…') + '</div>';
       box.appendChild(el(h));
+      if (s.enabled) { var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'ارجع لـ Tailscale (الأفضل)'; bt.onclick = function () { api('/api/remote/config', { mode: 'tailscale' }).then(paint); }; box.appendChild(bt); }
       if (s.enabled && s.url) {
         $('#rmQr').innerHTML = qrSvg(s.url); box.querySelector('.url').textContent = s.url;
         $('#rmCopy').onclick = function () { navigator.clipboard && navigator.clipboard.writeText(s.url); this.textContent = 'اتنسخ ✓'; };
         if (!s.stable) box.appendChild(el('<div class="note">الرابط ده بيتغيّر لما اللاب توب يتقفل. لرابط ثابت: أنشئ Cloudflare tunnel مجاني والصق التوكن والنطاق تحت.</div>'));
       }
-      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
-        '<input id="rmHost" dir="ltr" placeholder="النطاق الثابت (اختياري)" value="' + (s.publicHost || '').replace(/[^a-z0-9.-]/g, '') + '"><input id="rmTok" dir="ltr" type="password" placeholder="Tunnel token (اختياري)"><button id="rmTun" type="button">حفظ الرابط الثابت</button>' +
-        '<button id="rmAll" type="button">اطرد كل الأجهزة</button><button id="rmOff" type="button" class="danger">' + (s.enabled ? 'قفل الدخول من بره' : 'تفعيل') + '</button><div id="rmMsg2" class="note" aria-live="polite"></div></div></details>');
-      box.appendChild(more);
-      var say = function (t) { $('#rmMsg2').textContent = t; };
-      if ($('#rmOn')) $('#rmOn').onclick = function () { api('/api/remote/config', { enabled: true }).then(paint); };
-      $('#rmChg').onclick = function () { api('/api/remote/password', { current: $('#rmCur').value, password: $('#rmNew').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتغيّرت ✓'); }); };
-      $('#rmTun').onclick = function () { api('/api/remote/config', { publicHost: $('#rmHost').value, tunnelToken: $('#rmTok').value }).then(function (j) { say(j.errors ? j.errors[0] : 'اتحفظ ✓'); paint(); }); };
-      $('#rmAll').onclick = function () { api('/api/remote/logout-all', {}).then(function () { say('تم ✓'); }); };
-      $('#rmOff').onclick = function () { api('/api/remote/config', { enabled: !s.enabled }).then(paint); };
+      settings(box, s);
       if (s.enabled && !s.url) timer = setTimeout(function () { if (!sec.hidden) paint(); }, 2500);
     });
   }
