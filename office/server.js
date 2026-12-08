@@ -140,7 +140,9 @@ function extraAgents() {
 }
 
 const agentIds = () => [...AGENT_IDS, ...extraAgents().keys()];
-const channels = () => [...agentIds(), 'team'];
+const channels = () => [...agentIds(), 'team', 'manager'];
+// meeting group chats are channels named meet-<meetingId>; they exist only while the meeting file exists
+const channelOk = (ch) => channels().includes(ch) || (/^meet-[0-9A-Za-z]+$/.test(ch) && fs.existsSync(path.join(DATA, 'meetings', ch.slice(5) + '.json')));
 
 function agents() {
   const extras = extraAgents();
@@ -233,7 +235,12 @@ function chatPost(ch, d) {
   return [msg, null];
 }
 
-// ---------- chat auto-reply via local Claude Code (conversation-only) ----------
+function chatAppend(ch, from, text) {
+  fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
+  fs.appendFileSync(path.join(DATA, 'chat', ch + '.jsonl'), JSON.stringify({ from, text: String(text).slice(0, 4000), at: iso() }) + '\n', 'utf-8');
+}
+
+// ---------- chat auto-reply via local Claude Code (web allowed, no file writes) ----------
 let claudeBin; // undefined = not searched yet; null = not found
 function findClaude() {
   if (claudeBin !== undefined) return claudeBin;
@@ -263,11 +270,11 @@ function findClaude() {
 }
 
 const CHAT_PROMPT = 'CHAT MODE. You are chatting with the company owner inside the QUAD office. Reply in Egyptian Arabic, 1-4 short sentences, as %R. '
-  + 'Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing or sending. '
-  + 'If asked to do real work, say it will run in the next /company run.';
+  + 'You may look things up on the web (WebSearch/WebFetch) when a fact helps. Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing, sending or creating accounts. '
+  + 'If asked to do real work, say it will run in the next /company run, or that the manager can set it up in the manager chat.';
 const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
-const responderOf = (ch) => (ch === 'team' ? 'orchestrator' : ch);
+const responderOf = (ch) => (ch === 'team' || ch === 'manager' || ch.startsWith('meet-') ? 'orchestrator' : ch);
 
 function logClaude(line) {
   try {
@@ -285,59 +292,31 @@ function childEnv() {
   return env;
 }
 
+async function replyFor(ch) {
+  if (ch === 'manager') return manager.replyManager(ch);
+  if (ch.startsWith('meet-')) return manager.replyMeeting(ch.slice(5));
+  const responder = responderOf(ch);
+  let body = '';
+  try { body = agentBody(responder); } catch { /* fall back to the generic role line */ }
+  const prompt = `${body}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
+    + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
+  const r = await runOnce(prompt, { tools: 'Read,Glob,Grep,WebSearch,WebFetch', timeoutMs: 120000, maxTurns: 8 });
+  if (!r.ok) return r.err;
+  chatAppend(ch, responder, r.text);
+  return null;
+}
+
 function queueReply(ch) {
-  const bin = findClaude(), job = jobOf(ch);
-  if (!bin) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }
+  const job = jobOf(ch);
+  if (!findClaude()) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }
   if (job.running) { job.pending = true; return; }
   job.running = true; job.error = null;
-  const responder = responderOf(ch);
-  logClaude(`${ch}: start (bin=${bin})`);
-  let done = false;
-  const finish = (err) => {
-    if (done) return;
-    logClaude(`${ch}: ${err ? 'ERROR ' + err : 'ok'} (bin=${bin})`);
-    done = true; job.running = false; job.error = err || null;
+  logClaude(`${ch}: start`);
+  Promise.resolve().then(() => replyFor(ch)).catch((e) => `reply failed: ${e.message}`).then((err) => {
+    logClaude(`${ch}: ${err ? 'ERROR ' + err : 'ok'}`);
+    job.running = false; job.error = err || null;
     if (job.pending) { job.pending = false; queueReply(ch); }
-  };
-  try {
-    const model = 'haiku'; // chat always runs on Haiku (cheap); real work runs in /company with each agent's own model
-    let body = '';
-    const raw = readText(path.join(AGENTS_DIR(), responder + '.md'));
-    const fm = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(raw);
-    body = fm ? fm[2] : raw;
-    const prompt = `${body.trim()}\n\n${CHAT_PROMPT.replace('%R', responder)}\n\n`
-      + chatRead(ch).slice(-20).map((m) => `${m.from}: ${m.text}`).join('\n') + '\n\nرد دلوقتي:';
-    const args = ['-p', '--model', model, '--allowedTools', 'Read,Glob,Grep',
-      '--disallowedTools', 'Bash,PowerShell,Edit,Write,NotebookEdit,WebFetch,WebSearch,Agent,Task',
-      '--permission-mode', 'dontAsk', '--strict-mcp-config',
-      // chat-settings.json blanks ANTHROPIC_BASE_URL/AUTH_TOKEN/MODEL that a user-level ~/.claude/settings.json may set
-      // (e.g. a local proxy that is not running): chat then uses the owner's own Claude login with real Haiku.
-      '--settings', path.join(__dirname, 'chat-settings.json'), '--max-turns', '8', '--output-format', 'text'];
-    const cmd = /\.cmd$/i.test(bin);
-    const child = require('child_process').spawn(cmd ? (process.env.ComSpec || 'cmd.exe') : bin,
-      cmd ? ['/d', '/s', '/c', `""${bin}" ${args.map((a) => (/[\s,]/.test(a) ? `"${a}"` : a)).join(' ')}"`] : args,
-      { cwd: ROOT, env: childEnv(), windowsHide: true, windowsVerbatimArguments: cmd, stdio: ['pipe', 'pipe', 'pipe'] });
-    let out = '', errOut = '';
-    const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
-    const timer = setTimeout(() => { killTree(); finish('timeout after 120s'); }, 120000);
-    child.stdout.on('data', (c) => { if (out.length < 65536) out += c; });
-    child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
-    child.stdin.on('error', () => { /* ignore EPIPE */ });
-    child.on('error', (e) => { clearTimeout(timer); finish(`spawn failed: ${e.message}`); });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (done) return;
-      if (code === 0 && out.trim()) {
-        try {
-          fs.appendFileSync(path.join(DATA, 'chat', ch + '.jsonl'),
-            JSON.stringify({ from: responder, text: out.trim().slice(0, 4000), at: iso() }) + '\n', 'utf-8');
-          return finish(null);
-        } catch (e) { return finish(`write failed: ${e.message}`); }
-      }
-      finish(`claude exited with code ${code}${errOut ? ': ' + errOut.trim() : ''}`);
-    });
-    child.stdin.end(prompt);
-  } catch (e) { finish(`reply failed: ${e.message}`); }
+  });
 }
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
@@ -391,10 +370,17 @@ function say(text) {
 const plans = require('./plans.js').createPlans({ DATA, iso, runOnce, agentBody, say });
 const builds = require('./build.js').createBuilds({ DATA, ROOT, iso, runOnce, agentBody, say, plans });
 const testRuns = require('./testrun.js').createTestRuns({ ROOT });
+const manager = require('./manager.js').createManager({
+  DATA, PROJECTS, iso, runOnce, agentIds: () => agentIds(),
+  agentInfo: () => agents().map((a) => ({ id: a.id, title: a.title_ar || a.id })),
+  chatRead, chatAppend, say, projectList: () => projects(),
+});
 
 let lastMs = 0, seq = 0;
 function meetingPost(d) {
   if (!isObj(d)) return [null, ['body must be a JSON object']];
+  // no transcript = a new live meeting (group chat); with a transcript = an old-style saved record
+  if (!has(d, 'transcript') || d.transcript === '') { const r = manager.createMeeting(d.title, d.attendees); return r.ok ? [r.meeting, null] : [null, [r.err]]; }
   const errs = [];
   const title = get(d, 'title'), att = get(d, 'attendees');
   const tr = has(d, 'transcript') ? d.transcript : '';
@@ -420,7 +406,7 @@ function meetings() {
     let m;
     try { m = readJson(path.join(DATA, 'meetings', f)); } catch { continue; }
     if (!isObj(m)) continue;
-    out.push({ id: m.id ?? null, title: m.title ?? null, attendees: m.attendees ?? null, at: m.at ?? null, has_decisions: truthy(m.decisions) });
+    out.push({ id: m.id ?? null, title: m.title ?? null, attendees: m.attendees ?? null, at: m.at ?? null, status: m.status ?? 'closed', has_decisions: truthy(m.decisions) || truthy(m.minutes && m.minutes.decisions) });
   }
   return out;
 }
@@ -497,13 +483,14 @@ function handle(req, res) {
       let ch = urlPath.slice('/api/chat/'.length);
       const st = ch.endsWith('/status');
       if (st) ch = ch.slice(0, -7);
-      if (!channels().includes(ch)) return send(res, 404, { errors: ['unknown channel'] });
+      if (!channelOk(ch)) return send(res, 404, { errors: ['unknown channel'] });
       if (st) {
         const j = jobOf(ch);
         return send(res, 200, { typing: j.running, responder: responderOf(ch), error: j.error, available: Boolean(findClaude()) });
       }
       return send(res, 200, chatRead(ch));
     }
+    if (urlPath === '/api/manager/tasks') return send(res, 200, manager.listTasks());
     if (urlPath === '/api/plans') return send(res, 200, plans.list());
     if (urlPath.startsWith('/api/plans/')) { const p = plans.read(urlPath.slice('/api/plans/'.length)); return p ? send(res, 200, p) : send(res, 404, { errors: ['plan not found'] }); }
     if (urlPath === '/api/feedback') return send(res, 200, plans.listFeedback());
@@ -578,15 +565,30 @@ function handle(req, res) {
     });
   }
 
+  if (method === 'POST' && /^\/api\/meetings\/[0-9A-Za-z]+\/end$/.test(urlPath)) {
+    manager.endMeeting(urlPath.split('/')[3]).then((r) => (r.ok ? send(res, 200, r.meeting) : send(res, r.code || 400, { errors: [r.err] })))
+      .catch((e) => send(res, 500, { errors: [e.message] }));
+    return;
+  }
+
   if (method === 'POST') {
     const ch = urlPath.startsWith('/api/chat/') ? urlPath.slice('/api/chat/'.length) : null;
-    if (urlPath !== '/api/meetings' && !(ch !== null && channels().includes(ch))) return send(res, 404, { errors: ['not found'] });
+    if (urlPath !== '/api/meetings' && !(ch !== null && channelOk(ch))) return send(res, 404, { errors: ['not found'] });
+    if (ch !== null && ch.startsWith('meet-')) { const mt = manager.readMeeting(ch.slice(5)); if (mt && mt.status === 'closed') return send(res, 409, { errors: ['الاجتماع اتقفل'] }); }
     return readBody(req, res, (data) => {
       try {
         const [result, errs] = ch === null ? meetingPost(data) : chatPost(ch, data);
         if (errs) send(res, 400, { errors: errs }); else send(res, 200, result);
         if (!errs && ch !== null && result.from === 'owner') queueReply(ch);
       } catch (e) { send(res, 500, { errors: [`write failed: ${e.message}`] }); }
+    });
+  }
+
+  if (method === 'PATCH' && /^\/api\/manager\/tasks\/[0-9A-Za-z]+$/.test(urlPath)) {
+    return readBody(req, res, (data) => {
+      const r = manager.setTaskStatus(urlPath.split('/')[4], isObj(data) ? data.status : undefined);
+      if (!r.ok) return send(res, r.code, { errors: [r.err] });
+      send(res, 200, r.task);
     });
   }
 
