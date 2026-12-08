@@ -1,4 +1,4 @@
-# QUAD — Handoff (from the local Claude Code session, 2026-12-06)
+# QUAD — Handoff (updated 2026-12-08)
 
 The owner now works **only in this Claude Project (QUAD)**. This file is everything the previous
 local session knew that is not obvious from the other files. Read `CLAUDE.md` first, then this.
@@ -16,7 +16,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 - **Use agents, not your own hands**: delegate every real task to the employees/subagents. The owner said this
   repeatedly ("متشتغلش بايدك", "اعمل وكلاء يعملوا الشغل").
 - **Lowest token cost, highest quality**: main session reads only `stage.json`; pass paths, not contents;
-  Haiku for every agent (owner request, 2026-12-07). Never upgrade models on your own.
+  Haiku for routine agents, Sonnet only for architecture/backend/frontend/review (owner rule, 2026-12-08). Never upgrade models on your own.
 - **Owner-facing text in Egyptian Arabic**, short and clear. Everything else in English.
 - **Ask one clear question** at each gate; do not proceed without the owner's own reply through the buttons in the office Projects page.
 - Never send messages, publish, spend money, close deals, or create accounts without explicit owner approval.
@@ -77,3 +77,14 @@ a fresh small request from the office to validate them.
 
 ## 9. Office runs the pipeline (2026-12-08)
 The office server now runs the stages itself (`office/pipeline.js`) after the manager creates a project; gates are answered by the owner in the office (buttons or typed `موافق P-001`). Skill installs go through `office/skills.js`. Details: `office/README.md`.
+
+## 10. Office app state (merged PRs up to #26, 2026-12-08)
+Full detail in `office/README.md`. Summary:
+- **Window/launcher**: `start-office.vbs` opens the app window; closing it ends server, port, Cloudflare tunnel, Tailscale and session (`/api/quit`). Desktop "QUAD" icon. Everything (settings, updates, Claude sign-in, approvals) is controlled from the app only.
+- **Update (in-app, token-free)**: downloads from GitHub using the machine's own git/gh credentials, or an in-app GitHub device sign-in (#25, #26). No manual token. Tolerates locked files. Rebuild/reload happens automatically on a new build.
+- **Mobile/remote**: installable PWA, QR scan page, password login (local owner can reset), Cloudflare tunnel and Tailscale set up inside the app (#12-#21). Phone and laptop show the same live data (3s no-store polling).
+- **Employee shell**: no-admin portable Git Bash is auto-provisioned so Bash-using agents (database, backend, frontend, qa, devops) work on any PC (#24).
+- **Pipeline**: a failed stage goes to the monitoring/improvement agent; Projects page shows a live status line with failure reason and retry (#22). Gates only by the owner's buttons or typed words.
+- **Chat/meetings**: manager chat with whitelisted actions, meetings with minutes, voice (ar-EG).
+- **Open item**: PR #26 is merged but **not yet synced to the laptop** `D:\quad\Quad Claude` (laptop Claude app was closed). Next: sync via the in-app Update, then test and close the app.
+- Not verified live: real `claude` agent runs on the laptop end to end.
