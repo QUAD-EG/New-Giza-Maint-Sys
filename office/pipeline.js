@@ -295,15 +295,16 @@ function createPipeline(d) {
 }
 
 // The owner's own typed words in the manager chat, read by the server (never by a model):
-// "موافق P-001", "ارفض P-001", "عدل P-001: ..." . Returns null when it is not a decision.
+// "موافق", "ارفض", "عدل: ..." (project id optional) . Returns null when it is not a decision.
 function parseDecision(text) {
   const t = String(text || '').trim();
-  let m = /^(?:أنا\s+|انا\s+)?(?:موافق|أوافق|اوافق|approve|approved)\s*(?:على|علي)?\s*(P-\d{1,6})\s*[.!]?$/i.exec(t);
-  if (m) return { action: 'approve', id: m[1].toUpperCase(), note: '' };
-  m = /^(?:ارفض|أرفض|رفض|reject)\s*(P-\d{1,6})\s*[.!]?$/i.exec(t);
-  if (m) return { action: 'reject', id: m[1].toUpperCase(), note: '' };
-  m = /^(?:عدّل|عدل|edit)\s*(P-\d{1,6})\s*[:：-]\s*([\s\S]{2,1000})$/i.exec(t);
-  if (m) return { action: 'edit', id: m[1].toUpperCase(), note: m[2].trim() };
+  const ID = '\\s*(P-\\d{1,6})?';
+  let m = new RegExp('^(?:أنا\\s+|انا\\s+)?(?:موافق|أوافق|اوافق|وافق|تمام|approve|approved|ok)\\s*(?:على|علي|عليه|عليها)?' + ID + '\\s*[.!]?$', 'i').exec(t);
+  if (m) return { action: 'approve', id: (m[1] || '').toUpperCase(), note: '' };
+  m = new RegExp('^(?:ارفض|أرفض|رفض|reject)\\s*(?:ده|دي|ده كله)?' + ID + '\\s*[.!]?$', 'i').exec(t);
+  if (m) return { action: 'reject', id: (m[1] || '').toUpperCase(), note: '' };
+  m = new RegExp('^(?:عدّل|عدل|edit)' + ID + '\\s*[:：-]\\s*([\\s\\S]{2,1000})$', 'i').exec(t);
+  if (m) return { action: 'edit', id: (m[1] || '').toUpperCase(), note: m[2].trim() };
   return null;
 }
 

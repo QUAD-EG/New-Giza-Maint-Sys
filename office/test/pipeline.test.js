@@ -138,12 +138,13 @@ test('forbidden work never reaches an employee', async () => {
   assert.strictEqual(t.st().state, 'failed');
 });
 
-test('parseDecision only accepts the exact owner phrases', () => {
+test('parseDecision accepts only plain owner phrases (id optional)', () => {
   assert.deepStrictEqual(parseDecision('موافق P-001'), { action: 'approve', id: 'P-001', note: '' });
   assert.deepStrictEqual(parseDecision('ارفض P-002'), { action: 'reject', id: 'P-002', note: '' });
   assert.strictEqual(parseDecision('عدل P-001: خلي السعر أقل').action, 'edit');
   assert.strictEqual(parseDecision('ممكن توافق على P-001 لو سمحت؟'), null);
-  assert.strictEqual(parseDecision('موافق'), null);
+  assert.deepStrictEqual(parseDecision('موافق'), { action: 'approve', id: '', note: '' });
+  assert.strictEqual(parseDecision('موافق بس السعر غالي'), null);
 });
 
 test('skills: whitelist, validation, no overwrite, log, removal', async () => {

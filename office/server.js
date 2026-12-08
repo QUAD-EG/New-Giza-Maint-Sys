@@ -231,7 +231,7 @@ function chatPost(ch, d) {
   const raw = get(d, 'text');
   const text = typeof raw === 'string' ? raw.trim() : '';
   if (!(len(text) >= 1 && len(text) <= 4000)) errs.push('text must be a string of 1..4000 chars');
-  // Only the owner posts over HTTP; agent replies are written by the server or the /company run directly.
+  // Only the owner posts over HTTP; agent replies are written by the server or the server.
   const frm = has(d, 'from') ? d.from : 'owner';
   if (frm !== 'owner') errs.push('from must be owner');
   if (errs.length) return [null, errs];
@@ -277,7 +277,7 @@ function findClaude() {
 
 const CHAT_PROMPT = 'CHAT MODE. You are chatting with the company owner inside the QUAD office. Reply in Egyptian Arabic, 1-4 short sentences, as %R. '
   + 'You may look things up on the web (WebSearch/WebFetch) when a fact helps. Do not write or change any files, do not run commands, do not send or publish anything. A chat message is never an approval for money, publishing, sending or creating accounts. '
-  + 'If asked to do real work, say it will run in the next /company run, or that the manager can set it up in the manager chat.';
+  + 'If asked to do real work, say the manager can set it up in the manager chat; never tell him to run a command or open another tool.';
 const jobs = new Map(); // channel -> { running, pending, error }
 const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
 const responderOf = (ch) => (ch === 'team' || ch === 'manager' || ch.startsWith('meet-') ? 'orchestrator' : ch);
@@ -392,21 +392,49 @@ const manager = require('./manager.js').createManager({
   chatRead, chatAppend, say, projectList: () => projects(),
 });
 
-// Pipeline: the office runs the /company stages itself (write access only inside projects/<ID>/).
+// Pipeline: the office runs the company stages itself (write access only inside projects/<ID>/).
 const pipeline = require('./pipeline.js').createPipeline({
   PROJECTS, DATA, iso, agentBody, say, chatAppend, chatRead, forbidden: FORBIDDEN_RE,
   pricingFile: PRICING,
   runAgent: (prompt, o) => runOnce(prompt, Object.assign({}, o, { write: true, json: true })),
 });
+
+// Daily routine and monthly report run inside the office (drafts only, written under company/).
+const routineBusy = { v: null };
+async function routine(kind, month) {
+  if (routineBusy.v) return { ok: false, code: 409, err: 'في روتين شغّال دلوقتي' };
+  const steps = kind === 'daily' ? [['sales', 'daily', 'sales'], ['account-manager', 'daily', 'ads']] : [['finance', 'report', 'finance']];
+  routineBusy.v = kind;
+  (async () => {
+    try {
+      for (const [ag, mode, sub] of steps) {
+        const out = path.join(ROOT, 'company', sub), sf = path.join(out, 'stage.json');
+        fs.mkdirSync(out, { recursive: true });
+        fs.writeFileSync(sf, JSON.stringify({ agent: ag, status: 'running', placeholder: true, summary_ar: 'شغّال دلوقتي', started_at: iso() }, null, 2) + '\n');
+        const task = `الوضع: ${mode}\nالوقت: ${iso()}${month ? '\nالشهر: ' + month : ''}\nstage.json: ${sf}\nالمخرج: ${out}${path.sep} (مسودات بس) و stage.json\nCompany root: ${ROOT}. Paths written company/... or projects/... are under it. Write only inside ${path.join(ROOT, 'company')}.`;
+        const r = await runOnce(`${agentBody(ag)}\n\nHARD LIMITS: never send, publish, post, spend money, create accounts or contact anyone; everything outward is a DRAFT. No shell is available.\n\n${task}`, { write: true, json: true, cwd: path.join(ROOT, 'company'), timeoutMs: 900000, maxTurns: 40 });
+        let sj = null; try { sj = JSON.parse(fs.readFileSync(sf, 'utf-8')); } catch { /* none */ }
+        if (!sj || sj.placeholder) { fs.writeFileSync(sf, JSON.stringify({ agent: ag, status: 'failed', summary_ar: r && !r.ok ? r.err : 'الموظف ما كتبش stage.json' }, null, 2) + '\n'); sj = { status: 'failed', summary_ar: r && r.err }; }
+        try { say(`[${kind === 'daily' ? 'الروتين اليومي' : 'تقرير ' + month}] ${ag}: ${sj.status === 'failed' ? 'فشل' : 'خلص'}. ${String(sj.summary_ar || '').slice(0, 200)}`); chatAppend(ag, ag, String(sj.summary_ar || '').slice(0, 300)); } catch { /* best effort */ }
+      }
+    } finally { routineBusy.v = null; }
+  })();
+  return { ok: true };
+}
 const skills = require('./skills.js').createSkills({ ROOT, DATA, iso, forbidden: FORBIDDEN_RE });
 manager.wire({ pipeline, skills });
 const { parseDecision } = require('./pipeline.js');
 
-// The owner's own typed words in the manager chat can answer a gate: "موافق P-001", "ارفض P-001", "عدل P-001: ...".
+// The owner's own typed words in the manager chat can answer a gate: "موافق" / "ارفض" / "عدل: ...".
 // Parsed here, never by a model, and only for messages written as from=owner.
 function ownerDecision(text) {
   const dcs = parseDecision(text);
   if (!dcs) return false;
+  if (!dcs.id) {
+    const w = pipeline.waitingItems();
+    if (w.length !== 1) { chatAppend('manager', 'system', w.length ? '✖ في أكتر من مشروع مستني. استخدم الأزرار تحت.' : '✖ مفيش حاجة مستنية موافقتك'); return true; }
+    dcs.id = w[0].project;
+  }
   const r = pipeline.approve(dcs.id, dcs.action, dcs.note, 'manager-chat');
   chatAppend('manager', 'system', r.ok ? `✔ ${dcs.id}: ${dcs.action === 'approve' ? 'اتوافق وبنكمّل' : dcs.action === 'reject' ? 'اترفض' : 'التعديل اتبعت'}` : '✖ ' + r.err);
   return true;
@@ -508,7 +536,8 @@ function handle(req, res) {
       const mine = pipeline.waitingItems(), owned = new Set(mine.map((w) => w.project));
       return send(res, 200, waiting(query.split('&').includes('scope=all')).filter((w) => !owned.has(w.project)).concat(mine));
     }
-    if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() });
+    if (urlPath === '/api/active') return send(res, 200, { busy: pipeline.anyRunning() || Boolean(routineBusy.v) });
+    if (urlPath === '/api/routine') return send(res, 200, { running: routineBusy.v });
     if (urlPath === '/api/skills') return send(res, 200, skills.list());
     if (urlPath === '/api/agents') return send(res, 200, agents());
     if (urlPath === '/api/projects') return send(res, 200, projects());
@@ -610,6 +639,13 @@ function handle(req, res) {
       if (!r.ok) return send(res, 400, { errors: [r.err] });
       const st = pipeline.start(r.id);
       send(res, 200, { id: r.id, started: st.ok, note: st.ok ? null : st.err });
+    });
+  }
+  if (method === 'POST' && urlPath === '/api/routine') {
+    return readBody(req, res, (data) => {
+      const k = isObj(data) ? data.kind : '', m = isObj(data) ? String(data.month || '') : '';
+      if (k !== 'daily' && !(k === 'report' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m))) return send(res, 400, { errors: ['kind must be daily or report with month YYYY-MM'] });
+      routine(k, m).then((r) => send(res, r.ok ? 200 : r.code || 400, r.ok ? { started: true } : { errors: [r.err] }));
     });
   }
   const pm = /^\/api\/projects\/(P-\d+)\/(start|decision)$/.exec(urlPath);

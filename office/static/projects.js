@@ -12,25 +12,8 @@
     (kids || []).forEach(function (c) { e.appendChild(c); });
     return e;
   }
-  function copyBtn(text, label) {
-    var b = el('button', { type: 'button', text: 'نسخ', 'aria-label': label || 'نسخ الأمر' });
-    b.onclick = function () {
-      var done = function () { b.textContent = 'اتنسخ ✓'; setTimeout(function () { b.textContent = 'نسخ'; }, 1500); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { fallback(); });
-      else fallback();
-      function fallback() {
-        var t = el('textarea', { 'aria-hidden': 'true' }); t.value = text; document.body.appendChild(t); t.select();
-        try { document.execCommand('copy'); done(); } catch (e) { b.textContent = 'انسخ يدوي'; }
-        document.body.removeChild(t);
-      }
-    };
-    return b;
-  }
-  function cmdBlock(id) {
-    var cmd = '/company resume ' + id + ' <ردك>';
-    return el('div', { 'class': 'pj-cmd' }, [
-      el('code', { dir: 'ltr', text: cmd }), copyBtn(cmd, 'نسخ أمر الموافقة للمشروع ' + id),
-      el('small', { text: 'الموافقة لازم تكتبها إنت بنفسك في Claude Code' })]);
+  function cmdBlock() {
+    return el('div', { 'class': 'pj-cmd' }, [el('small', { text: 'مسودة جاهزة. راجعها من ملفات الشركة؛ مفيش حاجة اتبعتت أو اتنشرت.' })]);
   }
   window.officeResumeCmd = cmdBlock;
 
@@ -71,11 +54,10 @@
       }, function (e) { msg(e.message, 'pj-err'); });
       return;
     }
-    var cmd = body.kind === 'new' ? '/company "' + body.request.replace(/"/g, '\u201d').replace(/\s*\n\s*/g, ' ') + '"'
-      : body.kind === 'daily' ? '/company daily' : '/company report ' + body.month;
-    var m = msg('افتح Claude Code في فولدر الشركة والصق الأمر ده. إنت اللي بتشغّله وبتوافق على كل خطوة:', 'ok');
-    m.appendChild(el('div', {}, [el('code', { dir: 'ltr', text: cmd }), copyBtn(cmd, 'نسخ أمر التشغيل')]));
-    m.appendChild(el('small', { text: 'المكتب بيتابع شغل الموظفين أول بأول هنا وفي المكتب 3D.' }));
+    msg('بنشغّل ' + (body.kind === 'daily' ? 'الروتين اليومي' : 'تقرير الشهر') + '…');
+    post('/api/routine', { kind: body.kind, month: body.month }).then(function () {
+      msg((body.kind === 'daily' ? 'الروتين اليومي' : 'تقرير الشهر') + ' شغّال. النتيجة في شات الفريق، والمسودات مستنياك.', 'ok');
+    }, function (e) { msg(e.message, 'pj-err'); });
   }
   $('#pjYes').onclick = send; $('#pjNo').onclick = cancel;
   $('#pjNewForm').onsubmit = function (e) {
@@ -125,6 +107,18 @@
     });
   }
   function nameOf(id) { for (var i = 0; i < agents.length; i++) if (agents[i].id === id) return agents[i].title_ar || id; return id; }
+
+  /* ---------- gate buttons under the manager chat ---------- */
+  function loadGates() {
+    var box = $('#mgrGates'); if (!box || $('#tab-manager').hidden || document.hidden) return;
+    fetch('/api/waiting').then(function (r) { return r.json(); }).then(function (l) {
+      box.textContent = '';
+      l.filter(function (w) { return w.gate; }).forEach(function (w) {
+        box.appendChild(el('div', { 'class': 'pj-card' }, [el('strong', { 'class': 'pj-need', text: w.project + ': ' + (w.approval_reason || 'محتاج موافقتك') }), gateBlock(w.project, loadGates)]));
+      });
+    }).catch(function () {});
+  }
+  setInterval(loadGates, 5000);
 
   /* ---------- polling ---------- */
   function visible() { return !$('#tab-projects').hidden && !document.hidden; }
