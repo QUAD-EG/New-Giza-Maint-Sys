@@ -566,7 +566,7 @@ function handle(req, res) {
     if (method === 'POST' && urlPath === '/api/remote/login') return readBody(req, res, (d) => remote.login(req, res, d, send));
     if (!local) return send(res, 403, { errors: ['local only'] });
     if (method === 'POST' && urlPath === '/api/remote/password') return readBody(req, res, (d) => {
-      if (remote.hasPassword() && !remote.checkPassword(d && d.current)) return send(res, 403, { errors: ['كلمة السر الحالية غلط'] });
+      if (remote.hasPassword() && d && d.current && !remote.checkPassword(d.current)) return send(res, 403, { errors: ['كلمة السر الحالية غلط'] });
       if (!remote.setPassword(d && d.password)) return send(res, 400, { errors: ['كلمة السر لازم 8 حروف على الأقل'] });
       remote.startTunnel(); send(res, 200, remote.status());
     });
@@ -803,7 +803,7 @@ function parsePort(argv, env) {
   return p;
 }
 
-const BUILD = 'remote-2026-12-08-4'; // launcher compares this with its own copy and replaces an older server
+const BUILD = 'remote-2026-12-08-5'; // launcher compares this with its own copy and replaces an older server
 const port = parsePort(process.argv.slice(2), process.env);
 remote.setPort(port);
 http.createServer((req, res) => {

@@ -39,7 +39,7 @@
   }
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d; }
   function settings(box, s) {
-      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
+      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية (سيبها فاضية لو نسيتها)"><input id="rmNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
         '<input id="rmHost" dir="ltr" placeholder="النطاق الثابت (اختياري)" value="' + (s.publicHost || '').replace(/[^a-z0-9.-]/g, '') + '"><input id="rmTok" dir="ltr" type="password" placeholder="Tunnel token (اختياري)"><button id="rmTun" type="button">حفظ الرابط الثابت</button>' +
         '<button id="rmAll" type="button">اطرد كل الأجهزة</button><button id="rmOff" type="button" class="danger">' + (s.enabled ? 'قفل الدخول من بره' : 'تفعيل') + '</button><div id="rmMsg2" class="note" aria-live="polite"></div></div></details>');
       box.appendChild(more);
