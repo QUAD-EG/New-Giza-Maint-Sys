@@ -79,6 +79,7 @@ test('serve failure surfaces the CLI message', async () => {
   assert.equal(r.ok, false); assert.match(r.error, /HTTPS not enabled/); assert.ok(base);
 });
 
+process.env.QUAD_NO_TUNNEL = '1'; // never start/download a real cloudflared tunnel from a test (hung CI for minutes)
 test('remote: ts.net host allowed, password still required, tailscale is default mode', () => {
   const r = makeRemote({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'quad-rmt-')), port: 8765, log: () => {} });
   const q = { method: 'GET', socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'quad-pc.taileac089.ts.net' } };
