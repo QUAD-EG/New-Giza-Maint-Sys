@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f1420"><title>QUAD</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1420;font:17px system-ui,sans-serif;color:#fff;text-align:center}
+main{width:min(380px,92vw);display:grid;gap:12px}video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#000}
+input,button{font:inherit;padding:12px;border-radius:12px;border:1px solid #ffffff33;background:#ffffff14;color:#fff;width:100%}button{background:#6366f1;border-color:#6366f1}#m{min-height:24px;color:#fcd34d}</style></head>
+<body><main><h2 style="margin:0">QUAD</h2><div>المكتب مش متاح. وجّه الكاميرا على كود QR الجديد من نافذة «موبايل» على اللاب توب.</div>
+<video id="v" playsinline muted></video><canvas id="c" hidden></canvas><div id="m" role="status">جارٍ فتح الكاميرا…</div>
+<input id="u" dir="ltr" placeholder="أو الصق الرابط هنا" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="go" type="button">فتح</button><button id="last" type="button" hidden>آخر رابط شغّال</button></main>
+<script src="/vendor/jsqr.js"></script>
+<script>
+(function(){
+var m=document.getElementById('m'),v=document.getElementById('v'),done=false;
+// Only the office's own kinds of addresses are accepted: quick tunnel, Tailscale, or this origin.
+function okUrl(s){try{var u=new URL(String(s).trim());var h=u.hostname.toLowerCase();return u.protocol==='https:'&&(/\.trycloudflare\.com$/.test(h)||/\.ts\.net$/.test(h)||h===location.hostname)?u:null}catch(e){return null}}
+function go(s){var u=okUrl(s);if(!u){m.textContent='الكود ده مش رابط المكتب';return false}done=true;try{localStorage.setItem('quad-last',u.origin+'/')}catch(e){}m.textContent='جارٍ الفتح…';location.replace(u.origin+'/');return true}
+document.getElementById('go').onclick=function(){go(document.getElementById('u').value)};
+var last=null;try{last=localStorage.getItem('quad-last')}catch(e){}
+if(last){var b=document.getElementById('last');b.hidden=false;b.onclick=function(){go(last)}}
+window.__scanTest=go;
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){m.textContent='الكاميرا مش متاحة، الصق الرابط';return}
+var det=('BarcodeDetector' in window)?new BarcodeDetector({formats:['qr_code']}):null,cv=document.getElementById('c'),cx=cv.getContext('2d',{willReadFrequently:true});
+navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(st){
+  v.srcObject=st;v.play();m.textContent='وجّه الكاميرا على الكود';
+  (function tick(){if(done){st.getTracks().forEach(function(t){t.stop()});return}
+    if(v.readyState>=2&&v.videoWidth){
+      var p=det?det.detect(v).then(function(r){return r.length?r[0].rawValue:null}).catch(function(){return null}):Promise.resolve((function(){cv.width=v.videoWidth;cv.height=v.videoHeight;cx.drawImage(v,0,0);var d=cx.getImageData(0,0,cv.width,cv.height);var q=window.jsQR&&jsQR(d.data,d.width,d.height);return q?q.data:null})());
+      p.then(function(t){if(t&&!done)go(t);setTimeout(tick,200)});
+    } else setTimeout(tick,200);
+  })();
+}).catch(function(){m.textContent='مفيش إذن للكاميرا. اسمح بالكاميرا أو الصق الرابط'});
+})();
+</script></body></html>
