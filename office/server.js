@@ -756,6 +756,7 @@ function handle(req, res) {
   }
 
   if (method === 'POST' && urlPath === '/api/shell/retry') { gitshell.retry(); return send(res, 202, gitshell.status()); }
+  if (method === 'POST' && urlPath.startsWith('/api/update') && remote.isRemote(req)) return send(res, 403, { errors: ['local only'] });
   if (method === 'POST' && urlPath === '/api/update/token') {
     return readBody(req, res, (d) => {
       const t = isObj(d) && typeof d.token === 'string' ? d.token.trim() : '';

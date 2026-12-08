@@ -24,7 +24,7 @@ function get(host, p, token, hops = 0) {
       }
       if (r.statusCode !== 200) {
         r.resume();
-        const hint = r.statusCode === 404 || r.statusCode === 401 ? ' (الـ repo خاص: ضيف GitHub token للقراءة بس)' : r.statusCode === 403 ? ' (حد GitHub أو التوكن غلط)' : '';
+        const hint = (r.statusCode === 404 || r.statusCode === 401) ? ' (الـ repo خاص أو التوكن غلط: ضيف GitHub token للقراءة بس)' : r.statusCode === 403 ? ' (حد GitHub أو التوكن غلط)' : '';
         return reject(new Error('HTTP ' + r.statusCode + hint));
       }
       const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => resolve(Buffer.concat(c)));
