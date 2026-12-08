@@ -39,7 +39,7 @@
   }
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d; }
   function settings(box, s) {
-      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
+      var more = el('<details><summary>إعدادات</summary><div class="rmt"><input id="rmCur" type="password" autocomplete="current-password" placeholder="كلمة السر الحالية"><input id="rmNew" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="كلمة سر جديدة"><button id="rmChg" type="button">تغيير</button>' +
         '<input id="rmHost" dir="ltr" placeholder="النطاق الثابت (اختياري)" value="' + (s.publicHost || '').replace(/[^a-z0-9.-]/g, '') + '"><input id="rmTok" dir="ltr" type="password" placeholder="Tunnel token (اختياري)"><button id="rmTun" type="button">حفظ الرابط الثابت</button>' +
         '<button id="rmAll" type="button">اطرد كل الأجهزة</button><button id="rmOff" type="button" class="danger">' + (s.enabled ? 'قفل الدخول من بره' : 'تفعيل') + '</button><div id="rmMsg2" class="note" aria-live="polite"></div></div></details>');
       box.appendChild(more);
@@ -90,7 +90,7 @@
     api('/api/remote/status').then(function (s) {
       var box = $('#rmBody'); box.replaceChildren();
       if (!s.hasPassword) {
-        box.appendChild(el('<div>اختار كلمة سر للدخول من الموبايل (8 حروف على الأقل)</div><input id="rmPw" type="password" autocomplete="new-password" placeholder="كلمة السر"><button id="rmSet" class="primary" type="button">تفعيل</button><div id="rmErr" class="errors" hidden></div>'));
+        box.appendChild(el('<div>اختار كلمة سر للدخول من الموبايل (8 حروف على الأقل)</div><input id="rmPw" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password" placeholder="كلمة السر"><button id="rmSet" class="primary" type="button">تفعيل</button><div id="rmErr" class="errors" hidden></div>'));
         $('#rmSet').onclick = function () {
           api('/api/remote/password', { password: $('#rmPw').value }).then(function (j) { if (j.errors) { $('#rmErr').hidden = false; $('#rmErr').textContent = j.errors[0]; } else paint(); });
         };
