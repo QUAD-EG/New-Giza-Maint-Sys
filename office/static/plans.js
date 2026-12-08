@@ -4,7 +4,8 @@
   'use strict';
   var root = document.getElementById('tab-plans');
   if (!root) return;
-  var selected = null, poll = null;
+  var selected = null, poll = null, buildTimer = null, refreshing = false, showSeq = 0;
+  function safeUrl(u) { try { var x = new URL(String(u), location.href); return x.protocol === 'http:' || x.protocol === 'https:' ? x.href : null; } catch (e) { return null; } }
   var STATUS = { drafting: 'المدير بيبحث دلوقتي…', waiting_approval: 'مستني موافقتك', approved: 'اتوافق عليها', failed: 'فشلت' };
 
   function el(t, a, kids) {
@@ -47,13 +48,14 @@
         var row = el('div', { 'data-run': c.id }, [el('span', { text: c.id + ' ' })]);
         if (!c.runnable) { row.appendChild(el('span', { text: '(لسه مفيهوش نسخة تتشغّل)' })); trBox.appendChild(row); return; }
         if (c.running) {
-          row.appendChild(el('a', { href: c.url, target: '_blank', rel: 'noopener', text: 'افتح النسخة' }));
+          var su = safeUrl(c.url);
+          if (su) row.appendChild(el('a', { href: su, target: '_blank', rel: 'noopener', text: 'افتح النسخة' }));
           var stop = el('button', { type: 'button', text: 'قفّل النسخة' });
           stop.onclick = function () { api('POST', '/api/test-runs/stop', { project: c.id }).then(loadRuns).catch(function (e) { msg.textContent = e.message; }); };
           row.appendChild(stop);
         } else {
           var go = el('button', { type: 'button', text: 'شغّل النسخة الاختبارية' });
-          go.onclick = function () { api('POST', '/api/test-runs/start', { project: c.id }).then(loadRuns).catch(function (e) { msg.textContent = e.message; }); };
+          go.onclick = function () { if (go.disabled) return; go.disabled = true; api('POST', '/api/test-runs/start', { project: c.id }).then(loadRuns).catch(function (e) { msg.textContent = e.message; go.disabled = false; }); };
           row.appendChild(go);
         }
         trBox.appendChild(row);
@@ -80,6 +82,8 @@
   };
 
   function refresh() {
+    if (refreshing) return;
+    refreshing = true;
     api('GET', '/api/plans').then(function (items) {
       listEl.innerHTML = '';
       items.forEach(function (p) {
@@ -92,13 +96,16 @@
       var busy = items.some(function (p) { return p.status === 'drafting'; });
       if (busy && !poll) poll = setInterval(refresh, 3000);
       if (!busy && poll) { clearInterval(poll); poll = null; }
-    }).catch(function () { msg.textContent = 'ما قدرتش أقرا الخطط من المكتب.'; });
+    }).catch(function () { msg.textContent = 'ما قدرتش أقرا الخطط من المكتب.'; }).then(function () { refreshing = false; });
   }
 
   function show() {
     detail.innerHTML = '';
+    clearTimeout(buildTimer); buildTimer = null;
     if (!selected) { detail.appendChild(el('p', { text: 'مفيش خطط لسه.' })); return; }
+    var seq = ++showSeq;
     api('GET', '/api/plans/' + encodeURIComponent(selected)).then(function (p) {
+      if (seq !== showSeq) return;
       detail.innerHTML = '';
       detail.appendChild(el('h3', { text: 'الخطة: ' + STATUS[p.status] }));
       detail.appendChild(el('p', { text: 'طلبك: ' + p.request }));
@@ -128,16 +135,16 @@
       if (p.status === 'approved') {
         detail.appendChild(el('p', { text: 'الخطة اتوافق عليها. لوحة المهام دي للمتابعة بس، ومفيش بناء تلقائي من هنا.' }));
         var mk = el('button', { type: 'button', text: 'حوّل الميزات لمهام' });
-        mk.onclick = function () { api('POST', '/api/plans/' + encodeURIComponent(selected) + '/tasks', {}).then(loadTasks).catch(function (e) { msg.textContent = e.message; }); };
+        mk.onclick = function () { if (mk.disabled) return; mk.disabled = true; api('POST', '/api/plans/' + encodeURIComponent(selected) + '/tasks', {}).then(loadTasks).catch(function (e) { msg.textContent = e.message; }).then(function () { mk.disabled = false; }); };
         detail.appendChild(el('div', {}, [mk]));
         detail.appendChild(el('div', { id: 'taskBox', 'aria-live': 'polite' }));
         var bb = el('button', { type: 'button', text: 'ابدأ البناء' });
-        bb.onclick = function () { api('POST', '/api/plans/' + encodeURIComponent(selected) + '/build', {}).then(loadBuild).catch(function (e) { msg.textContent = e.message; }); };
+        bb.onclick = function () { if (bb.disabled) return; bb.disabled = true; api('POST', '/api/plans/' + encodeURIComponent(selected) + '/build', {}).then(loadBuild).catch(function (e) { msg.textContent = e.message; }).then(function () { bb.disabled = false; }); };
         detail.appendChild(el('div', {}, [bb]));
         detail.appendChild(el('div', { id: 'buildBox', 'aria-live': 'polite' }));
         loadBuild();
       }
-    }).catch(function (e) { detail.appendChild(el('p', { role: 'alert', text: e.message })); });
+    }).catch(function (e) { if (seq === showSeq) detail.appendChild(el('p', { role: 'alert', text: e.message })); });
   }
 
   var LBL = { queued: 'في الانتظار', running: 'شغّال', done: 'خلص', failed: 'فشل' };
@@ -169,15 +176,18 @@
       if (b.status === 'none') { box.appendChild(el('p', { text: 'البناء لسه ما بدأش.' })); return; }
       box.appendChild(el('h4', { text: 'البناء: ' + (b.status === 'done' ? 'خلص' : b.status === 'failed' ? 'وقف بسبب فشل' : 'شغّال') + ' (' + b.project_id + ')' }));
       box.appendChild(list(b.steps.map(function (s) { return s.agent + ' — المسؤول: ' + s.assignee + ' — ' + (STEP_LBL[s.status] || s.status) + ' — محاولات: ' + s.attempts; })));
-      if (b.status === 'running') setTimeout(loadBuild, 3000);
+      clearTimeout(buildTimer); buildTimer = b.status === 'running' ? setTimeout(loadBuild, 3000) : null;
     }).catch(function () {});
   }
 
+  var deciding = false;
   function decide(body) {
+    if (deciding) return;
+    deciding = true;
     api('POST', '/api/plans/' + encodeURIComponent(selected) + '/decision', body).then(function () {
       msg.textContent = body.action === 'approve' ? 'اتوافق على الخطة.' : 'بعتّ التعديل للمدير.';
       refresh();
-    }).catch(function (e) { msg.textContent = e.message; });
+    }).catch(function (e) { msg.textContent = e.message; }).then(function () { deciding = false; });
   }
 
   function loadFeedback() {

@@ -64,13 +64,13 @@ export class Person {
   constructor(id, idx, assets, brain) {
     this.id = id; this.brain = brain; this.status = 'idle'; this.T = 0;
     const t = this.tmpl = idx % 2 === 0 ? assets.man : assets.woman; this.gender = idx % 2 === 0 ? 'm' : 'f';
-    this.root = new THREE.Group(); this.root.userData.id = id;
+    this.root = new THREE.Group(); this.root.userData.id = id; this._ownMats = [];
     this.model = SkeletonUtils.clone(t.obj); this.root.add(this.model);
     const tint = new THREE.Color(TINTS[idx % TINTS.length]);
     this.model.traverse((o) => {
       if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material], out = ms.map((m) => {
-        if (!TINT_MAT.test(m.name || '')) return m; const c = m.clone(); c.color.multiply(tint); return c; });
+        if (!TINT_MAT.test(m.name || '')) return m; const c = m.clone(); c.color.multiply(tint); this._ownMats.push(c); return c; });
       o.material = Array.isArray(o.material) ? out : out[0];
     });
     this.b = {}; BONES.forEach((n) => { this.b[n] = this.model.getObjectByName(t.prefix + n) || null; });
@@ -89,6 +89,13 @@ export class Person {
     this.pos = new THREE.Vector3(); this.sitFrom = new THREE.Vector3(); this.spot = null; this.sitW = 0; this.sitT = 0;
     this.yaw = 0; this.yawT = 0; this.headYaw = 0; this.headYawT = 0; this.headNext = 3; this.phase = Math.random() * 6.28;
     this.dropY = t.hipsY - SIT_POSE.hipsY; this.pose = 'idle'; this.pulse = 0;
+  }
+  dispose() {   // free per-person GPU resources (cloned tint materials, label/bubble textures, sprite + proxy materials, mixer); shared geometry/dot texture stay
+    this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model);
+    this._ownMats.forEach((m) => m.dispose()); this._ownMats.length = 0;
+    [this.label, this.bubble].forEach((s) => { if (s.material.map) s.material.map.dispose(); s.material.dispose(); });
+    this.dotMat.dispose(); this.proxy.material.dispose();
+    if (this.root.parent) this.root.parent.remove(this.root);
   }
   placeAt(spot) {   // start seated at a spot
     this.spot = spot; this.pos.copy(spot.front); this.sitFrom.copy(spot.front); this.sitW = this.sitT = 1; this.yaw = this.yawT = spot.yaw; this.loc = 'seat';
