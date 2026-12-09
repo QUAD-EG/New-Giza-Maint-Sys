@@ -52,6 +52,7 @@ function estimate(pricing, internal, input) {
   const upliftPct = num(urg.percent) + num(risk.percent);
   const uplift = subtotal * upliftPct / 100;
   const before = subtotal + uplift;
+  if (inp.discount_pct != null && !isNum(inp.discount_pct)) throw new Error('discount_pct must be a number');
   const dpct = num(inp.discount_pct);
   if (dpct < 0 || dpct > 100) throw new Error('discount_pct must be 0..100');
   const discount = before * dpct / 100;

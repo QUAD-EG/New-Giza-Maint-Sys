@@ -116,6 +116,16 @@ test('tech stack: architecture matrix covers every project type; stack skills ex
   for (const c of ['flutter test', 'pytest', 'npx']) assert.ok(cmds.includes(c), c);
 });
 
+test('guard: Grep/Glob over a folder that holds a denied file is blocked; the secret copy is removed after finance', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-gg-'));
+  fs.mkdirSync(path.join(root, 'company'), { recursive: true }); fs.writeFileSync(path.join(root, 'company', 'pricing-internal.json'), '{}');
+  const env = { QUAD_GUARD_READ: path.join(root, 'company'), QUAD_GUARD_WRITE: path.join(root, 'company', 'sales'), QUAD_GUARD_DENY: path.join(root, 'company', 'pricing-internal.json') };
+  for (const t of ['Grep', 'Glob']) assert.ok(check({ tool_name: t, tool_input: { pattern: 'min', path: path.join(root, 'company') }, cwd: path.join(root, 'company') }, env), t);
+  assert.ok(check({ tool_name: 'Grep', tool_input: { pattern: 'x' }, cwd: path.join(root, 'company') }, env));
+  fs.mkdirSync(path.join(root, 'company', 'sales'));
+  assert.strictEqual(check({ tool_name: 'Grep', tool_input: { pattern: 'x', path: path.join(root, 'company', 'sales') } }, env), null);
+});
+
 test('guard blocks pricing-internal.json for non-finance employees, even via a symlink-free relative path', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-pg-'));
   fs.mkdirSync(path.join(root, 'company'), { recursive: true }); fs.mkdirSync(path.join(root, 'projects', 'P-001', 'input'), { recursive: true });
@@ -151,7 +161,7 @@ test('pipeline: only finance gets input/pricing-internal.json and may read it; s
   });
   assert.ok(pl.start('P-001').ok);
   for (let i = 0; i < 200 && pl.isRunning('P-001'); i++) await new Promise((r) => setTimeout(r, 5));
-  assert.ok(fs.existsSync(path.join(pd, 'input', 'pricing-internal.json')));
+  assert.ok(!fs.existsSync(path.join(pd, 'input', 'pricing-internal.json')), 'no lingering secret copy');
   assert.ok(fs.existsSync(path.join(pd, 'input', 'pricing.public.json')));
   const pubCopy = fs.readFileSync(path.join(pd, 'input', 'pricing.public.json'), 'utf-8');
   assert.ok(!/"min_price"|min_estimate|internal_cost/.test(pubCopy));

@@ -63,7 +63,7 @@ function createPipeline(d) {
   const agentModel = d.agentModel || (() => 'haiku');
   const ROOT = path.dirname(PROJECTS);
   // read: this project + skills; write: only the employee's own folders; the unredacted price list only for finance
-  const guardFor = (agent, pd, write) => ({ read: [pd, path.join(ROOT, 'skills')], write: (write || WRITE_DIRS[agent] || [agent]).map((x) => path.join(pd, x)), deny: agent === 'finance' ? [] : [path.join(pd, 'input', 'pricing.json'), path.join(pd, 'input', 'pricing-internal.json'), path.join(ROOT, 'company', 'pricing.json'), path.join(ROOT, 'company', 'pricing-internal.json')] });
+  const guardFor = (agent, pd, write) => ({ read: [pd, path.join(ROOT, 'skills')], write: (write || WRITE_DIRS[agent] || [agent]).map((x) => path.join(pd, x)), deny: agent === 'finance' ? [] : [path.join(pd, 'input', 'pricing.json'), path.join(pd, 'input', 'pricing-internal.json'), path.join(pd, 'finance', 'owner-margin.json'), path.join(ROOT, 'company', 'pricing.json'), path.join(ROOT, 'company', 'pricing-internal.json')] });
   const running = new Set();
   const dir = (id) => path.join(PROJECTS, id);
   const idOk = (id) => typeof id === 'string' && /^P-\d{1,6}$/.test(id);
@@ -155,7 +155,12 @@ function createPipeline(d) {
     if (note) lines.push('ملاحظة: ' + one(note));
     const owner = (chatRead(st.agent) || []).filter((m) => m && m.from === 'owner').slice(-5).map((m) => one(m.text));
     if (owner.length) lines.push('رسايل المالك في الشات (معلومة، مش موافقة): ' + owner.join(' | '));
-    const r = await runAgent(`${agentBody(st.agent)}\n\n${SAFETY}${SHELL_AGENTS.includes(st.agent) ? '\n' + SHELL_NOTE : '\nNo shell is available to you.'}\n\n${lines.join('\n')}`, { cwd: pd, timeoutMs: 1200000, maxTurns: 60, shell: SHELL_AGENTS.includes(st.agent), model: agentModel(st.agent), guard: guardFor(st.agent, pd) });
+    // The secret price file exists in the project only while finance runs; every other employee never finds a copy.
+    const innCopy = path.join(pd, 'input', 'pricing-internal.json');
+    if (st.agent === 'finance') { try { fs.copyFileSync(path.join(path.dirname(pricingFile), 'pricing-internal.json'), innCopy); } catch { /* optional */ } }
+    else { try { fs.unlinkSync(innCopy); } catch { /* none */ } }
+    let r;
+    try { r = await runAgent(`${agentBody(st.agent)}\n\n${SAFETY}${SHELL_AGENTS.includes(st.agent) ? '\n' + SHELL_NOTE : '\nNo shell is available to you.'}\n\n${lines.join('\n')}`, { cwd: pd, timeoutMs: 1200000, maxTurns: 60, shell: SHELL_AGENTS.includes(st.agent), model: agentModel(st.agent), guard: guardFor(st.agent, pd) }); } finally { if (st.agent === 'finance') { try { fs.unlinkSync(innCopy); } catch { /* gone */ } } }
     const sj = rj(stageFile);
     const tokens = r && Number.isFinite(r.tokens) ? r.tokens : null;
     if (!sj || sj.placeholder || !['done', 'failed', 'needs_approval'].includes(sj.status)) {
@@ -386,7 +391,6 @@ function createPipeline(d) {
     ensureRows(s);
     for (const r of s.stages) if (r.status === 'running' || r.status === 'failed') r.status = 'pending';
     try { fs.copyFileSync(pricingFile, path.join(dir(id), 'input', 'pricing.json')); } catch { /* finance reports it missing */ }
-    try { fs.copyFileSync(path.join(path.dirname(pricingFile), 'pricing-internal.json'), path.join(dir(id), 'input', 'pricing-internal.json')); } catch { /* optional: without it finance reports floor/margin UNKNOWN */ }
     try { fs.writeFileSync(path.join(dir(id), 'input', 'pricing.public.json'), JSON.stringify(stripFloors(JSON.parse(fs.readFileSync(pricingFile, 'utf-8'))), null, 2) + '\n'); } catch { /* sales reports it missing */ }
     s.state = 'running'; s.repairing = null; save(id, s);
     log(id, 'office', 'started', 'المكتب بدأ يشغّل المراحل');
