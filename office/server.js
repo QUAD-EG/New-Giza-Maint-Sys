@@ -306,12 +306,14 @@ function chatPost(ch, d) {
   const msg = { from: frm, text, at: iso() };
   fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
   fs.appendFileSync(path.join(DATA, 'chat', ch + '.jsonl'), JSON.stringify(msg) + '\n', 'utf-8');
+  try { sseNotify(ch); } catch { /* streaming is best effort */ }
   return [msg, null];
 }
 
 function chatAppend(ch, from, text) {
   fs.mkdirSync(path.join(DATA, 'chat'), { recursive: true });
   fs.appendFileSync(path.join(DATA, 'chat', ch + '.jsonl'), JSON.stringify({ from, text: String(text).slice(0, 4000), at: iso() }) + '\n', 'utf-8');
+  try { sseNotify(ch); } catch { /* streaming is best effort */ }
 }
 
 // ---------- chat auto-reply via local Claude Code (web allowed, no file writes) ----------
@@ -343,8 +345,18 @@ function findClaude() {
   return claudeBin;
 }
 
-const jobs = new Map(); // channel -> { running, pending, error }
-const jobOf = (ch) => { if (!jobs.has(ch)) jobs.set(ch, { running: false, pending: false, error: null }); return jobs.get(ch); };
+const subscribers = new Map(); // channel -> Set of SSE responses (live chat stream)
+const sseNotify = (ch) => { const set = subscribers.get(ch); if (!set) return; for (const res of set) sseSend(res, ch); };
+function sseSend(res, ch) {
+  try { const j = jobOf(ch); res.write(`event: chat\ndata: ${JSON.stringify({ messages: chatRead(ch), typing: j.running || j.queue > 0, error: j.error })}\n\n`); } catch { /* client gone */ }
+}
+const replyQueue = require('./replyqueue.js').createReplyQueue({
+  run: (ch) => replyFor(ch),
+  // Skip a queued turn when the newest real message (system lines ignored) is no longer the owner's.
+  needsReply: (ch) => { const l = chatRead(ch).filter((m) => m.from !== 'system'); return l.length > 0 && l[l.length - 1].from === 'owner'; },
+  log: (m) => logClaude(m), onChange: (ch) => sseNotify(ch),
+});
+const jobOf = (ch) => replyQueue.job(ch);
 const responderOf = (ch) => (ch === 'team' || ch === 'manager' || ch.startsWith('meet-') ? 'orchestrator' : ch);
 
 function logClaude(line) {
@@ -375,20 +387,12 @@ async function replyFor(ch) {
   let body = '';
   try { body = agentBody(responder); } catch { /* fall back to the generic role line */ }
   const info = manager.agentTitle(responder);
-  return manager.replyManager(ch, { id: responder, title: info, body: String(body).slice(0, 1500) });
+  return manager.replyManager(ch, { id: responder, title: info, body: String(body).slice(0, 1500) }, agentModel(responder));
 }
 
 function queueReply(ch) {
-  const job = jobOf(ch);
   if (!findClaude()) { logClaude(`${ch}: claude CLI not found (PATH, %USERPROFILE%\\.local\\bin, %APPDATA%\\npm)`); return; }
-  if (job.running) { job.pending = true; return; }
-  job.running = true; job.error = null;
-  logClaude(`${ch}: start`);
-  Promise.resolve().then(() => replyFor(ch)).catch((e) => `reply failed: ${e.message}`).then((err) => {
-    logClaude(`${ch}: ${err ? 'ERROR ' + err : 'ok'}`);
-    job.running = false; job.error = err || null;
-    if (job.pending) { job.pending = false; queueReply(ch); }
-  });
+  if (!replyQueue.enqueue(ch)) logClaude(`${ch}: reply queue full`);
 }
 
 // One-shot claude run for manager plans and build stages. Plan runs are research-only (no writes).
@@ -433,7 +437,7 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     const end = (r) => { if (!done) { done = true; resolve(r); } };
     const killTree = () => { if (process.platform === 'win32' && child.pid) require('child_process').spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); else child.kill(); };
     const timer = setTimeout(() => { killTree(); end({ ok: false, err: 'timeout' }); }, timeoutMs);
-    child.stdout.on('data', (c) => { if (out.length < 200000) out += c; });
+    child.stdout.on('data', (c) => { if (out.length < 2000000) out += c; });
     child.stderr.on('data', (c) => { errOut = (errOut + c).slice(-500); });
     child.stdin.on('error', () => {});
     child.on('error', (e) => { clearTimeout(timer); end({ ok: false, err: 'spawn failed: ' + e.message }); });
@@ -713,12 +717,25 @@ function handle(req, res) {
     }
     if (urlPath.startsWith('/api/chat/')) {
       let ch = urlPath.slice('/api/chat/'.length);
-      const st = ch.endsWith('/status');
+      const st = ch.endsWith('/status'), stream = ch.endsWith('/stream');
       if (st) ch = ch.slice(0, -7);
+      if (stream) ch = ch.slice(0, -7);
       if (!channelOk(ch)) return send(res, 404, { errors: ['unknown channel'] });
+      if (stream) {
+        // Server-sent events: the whole channel is pushed whenever a message lands or the reply job changes, so long
+        // replies show up as soon as they are written. The client falls back to polling if this connection fails.
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': CSP, 'Referrer-Policy': 'no-referrer' });
+        res.write('retry: 4000\n\n');
+        if (!subscribers.has(ch)) subscribers.set(ch, new Set());
+        const set = subscribers.get(ch); set.add(res);
+        sseSend(res, ch);
+        const ka = setInterval(() => { try { res.write(': ka\n\n'); } catch { /* closed */ } }, 20000);
+        req.on('close', () => { clearInterval(ka); set.delete(res); if (!set.size) subscribers.delete(ch); });
+        return;
+      }
       if (st) {
         const j = jobOf(ch);
-        return send(res, 200, { typing: j.running, responder: responderOf(ch), error: j.error, available: Boolean(findClaude()) });
+        return send(res, 200, { typing: j.running || j.queue > 0, responder: responderOf(ch), error: j.error, available: Boolean(findClaude()) });
       }
       return send(res, 200, chatRead(ch));
     }

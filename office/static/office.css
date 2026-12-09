@@ -210,3 +210,15 @@ section[hidden]{display:none!important}
 .rmt .tsst i{width:10px;height:10px;border-radius:50%;display:inline-block}
 
 .pj-status{margin:6px 0;padding:8px 10px;border-radius:10px;background:#f3f4f6;font-size:13px}.pj-status.st-fail{background:#fee2e2;color:#991b1b}.pj-status.st-run{background:#dcfce7;color:#166534}.pj-status.st-wait{background:#fef3c7;color:#92400e}
+/* chat markdown + copy */
+.msg-text{overflow-wrap:anywhere}
+.msg-p+.msg-p,.msg-list,.msg-code{margin-top:6px}
+.msg-list{margin:4px 0;padding-inline-start:20px}
+.msg code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:#0002;border-radius:4px;padding:0 4px}
+.msg-code{background:#0b1020;color:#e5e7eb;border-radius:8px;padding:8px 10px;overflow:auto;max-height:260px;text-align:left;white-space:pre}
+.msg-code code{background:none;padding:0}
+.msg a{color:inherit;text-decoration:underline}
+.msg-copy{background:transparent;border:0;color:inherit;opacity:.55;cursor:pointer;font-size:12px;padding:0 6px}
+.msg-copy:hover,.msg-copy:focus-visible{opacity:1}
+.mt-item-wrap{position:relative;display:flex;align-items:stretch;gap:4px}
+.mt-item-wrap .mt-item{flex:1}

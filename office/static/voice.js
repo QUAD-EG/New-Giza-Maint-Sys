@@ -13,7 +13,7 @@
 
   // Asks for the microphone first so a denied/missing mic gives a clear message instead of silence.
   function preflight() {
-    if (!window.isSecureContext) return Promise.resolve('الصوت بيشتغل بس على 127.0.0.1 أو https. افتح المكتب من العنوان المحلي.');
+    if (!window.isSecureContext) return Promise.resolve('الميكروفون محتاج 127.0.0.1 أو https. افتح المكتب من العنوان المحلي أو من رابط https.');
     var md = navigator.mediaDevices;
     if (!md || !md.getUserMedia) return Promise.resolve(null);
     return md.getUserMedia({ audio: true }).then(function (s) {
@@ -36,6 +36,11 @@
       btn.textContent = on ? '⏹ وقّف' : label;
     }
     function fail(msg) { want = false; if (rec) { try { rec.abort(); } catch (e) { /* ignore */ } rec = null; } ui(false); say(msg); }
+    if (!window.isSecureContext) {
+      // Plain HTTP over the LAN (e.g. http://192.168.x.x:8765) hides the microphone API entirely.
+      btn.disabled = true; say('الميكروفون مش شغال هنا لأن الصفحة مفتوحة على HTTP عادي من الشبكة. افتح المكتب من 127.0.0.1 على نفس الجهاز، أو من رابط https.');
+      return { start: function () {}, stop: function () {}, active: function () { return false; } };
+    }
     if (!SR) {
       btn.disabled = true; say('المتصفح ده مش بيدعم التعرف على الصوت. افتح المكتب من Microsoft Edge أو Chrome.');
       return { start: function () {}, stop: function () {}, active: function () { return false; } };

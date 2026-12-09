@@ -29,28 +29,29 @@
       if (!Array.isArray(l) || !l.length) { box.append(el('div', 'empty', 'مفيش اجتماعات لسه.')); return; }
       l.forEach(function (m) {
         var d = m.at ? new Date(m.at) : null, open = m.status === 'open';
+        var wrap = el('div', 'mt-item-wrap');
         var it = el('button', 'mt-item' + (cur && cur.id === m.id ? ' on' : '')); it.type = 'button';
         it.append(el('strong', null, m.title || 'بدون عنوان'), el('span', 'mt-badge' + (open ? ' live' : ''), open ? 'شغال' : 'خلص'),
           el('small', null, (d && !isNaN(d) ? d.toLocaleString('ar-EG') : '') + ' · ' + (m.attendees || []).map(nameOf).join('، ')));
         it.onclick = function () { openMeeting(m.id); };
-        var x = el('span', 'mt-del', '✕'); x.title = 'حذف'; x.setAttribute('role', 'button');
+        var x = el('button', 'mt-del', '✕'); x.type = 'button'; x.title = 'حذف'; x.setAttribute('aria-label', 'حذف الاجتماع');   // sibling of the item button, never nested
         x.onclick = function (e) {
           e.stopPropagation();
           if (!x.classList.contains('ask')) { x.classList.add('ask'); x.textContent = 'تأكيد الحذف؟'; setTimeout(function () { x.classList.remove('ask'); x.textContent = '✕'; }, 3000); return; }
           fetch('/api/meetings/' + encodeURIComponent(m.id), { method: 'DELETE' }).then(function (r) {
-            if (!r.ok) throw 0;
+            if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw j.error || (j.errors || [])[0] || 0; });
             if (cur && cur.id === m.id) { cur = null; if (chat) { chat.stop(); chat = null; } $('mtRoom').hidden = true; $('mtEmpty').hidden = false; if (synth) synth.cancel(); }
             loadList();
-          }).catch(function () { msg('الحذف ماتمش. جرّب تاني.', true); });
+          }).catch(function (e) { msg(typeof e === 'string' ? e : 'الحذف ماتمش. جرّب تاني.', true); });
         };
-        it.append(x);
-        box.append(it);
+        wrap.append(it, x);
+        box.append(wrap);
       });
     }).catch(function () { box.textContent = 'تعذّر تحميل الاجتماعات.'; });
   }
 
   function openMeeting(id) {
-    fetch('/api/meetings/' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    fetch('/api/meetings/' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw j.error || (j.errors || [])[0] || 0; }); return r.json(); })
       .then(function (m) {
         var switched = !cur || cur.id !== m.id; cur = m;
         $('mtEmpty').hidden = true; $('mtRoom').hidden = false;
@@ -68,7 +69,7 @@
         renderMinutes(m);
         if (open) hook('office3dMeeting', m.attendees || []); else hook('office3dEndMeeting');
         loadList();
-      }).catch(function () { msg('تعذّر فتح الاجتماع.', true); });
+      }).catch(function (e) { msg(typeof e === 'string' ? e : 'تعذّر فتح الاجتماع.', true); });
   }
 
   function renderMinutes(m) {
@@ -88,23 +89,40 @@
   }
 
   // ---- read new replies aloud (Egyptian voices in Edge: Shakir / Salma) ----
-  var synth = window.speechSynthesis, MALE = /shakir|hamed|male/i, FEMALE = /salma|hoda|zariyah|female/i;
+  var synth = window.speechSynthesis, MALE = /shakir|hamed|male/i, FEMALE = /salma|hoda|zariyah|female/i, voices = [];
+  function loadVoices() { voices = synth ? synth.getVoices() : []; }
+  if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }   // Edge/Chrome fill the voice list asynchronously
   function voiceFor(id) {
-    var v = synth ? synth.getVoices().filter(function (x) { return /^ar/i.test(x.lang); }) : [];
+    if (!voices.length) loadVoices();
+    var v = voices.filter(function (x) { return /^ar/i.test(x.lang); });
     var eg = v.filter(function (x) { return /^ar[-_]EG/i.test(x.lang); }), pool = eg.length ? eg : v;
     if (!pool.length) return null;
     var g = typeof window.office3dGender === 'function' ? window.office3dGender(id) : null;
     var hit = pool.filter(function (x) { return (g === 'f' ? FEMALE : MALE).test(x.name); });
     return hit[0] || pool[0];
   }
+  // Long replies stall Edge/Chrome speech (it silently stops after ~15 s): speak sentence-sized chunks one after another.
+  function chunks(text, max) {
+    var parts = String(text || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?؟،,؛;:\n])\s+/), out = [], cur = '';
+    parts.forEach(function (p) {
+      while (p.length > max) { var cut = p.lastIndexOf(' ', max); if (cut < max / 2) cut = max; if (cur) { out.push(cur); cur = ''; } out.push(p.slice(0, cut)); p = p.slice(cut).trim(); }
+      if (cur && (cur + ' ' + p).length > max) { out.push(cur); cur = ''; }
+      cur = cur ? cur + ' ' + p : p;
+    });
+    if (cur) out.push(cur);
+    return out.filter(Boolean);
+  }
   function speakNew(msgs) {
     if (seen < 0 || !speakOn) { seen = msgs.length; return; }
     msgs.slice(seen).forEach(function (m) {
       if (m.from === 'owner' || m.from === 'system' || !synth) return;
-      var u = new SpeechSynthesisUtterance(m.text), v = voiceFor(m.from);
-      u.lang = 'ar-EG'; if (v) { u.voice = v; u.lang = v.lang; }
-      u.onstart = function () { hook('office3dMeetingSpeak', m.from); };
-      synth.speak(u);
+      var v = voiceFor(m.from);
+      chunks(m.text, 180).forEach(function (part, i) {
+        var u = new SpeechSynthesisUtterance(part);
+        u.lang = 'ar-EG'; if (v) { u.voice = v; u.lang = v.lang; }
+        if (i === 0) u.onstart = function () { hook('office3dMeetingSpeak', m.from); };
+        synth.speak(u);
+      });
     });
     seen = msgs.length;
   }
@@ -119,7 +137,7 @@
     if (!cur) return;
     var b = this; b.disabled = true; b.textContent = 'المدير بيكتب المحضر…';
     fetch('/api/meetings/' + encodeURIComponent(cur.id) + '/end', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw (j.errors || [])[0] || 'فشل'; return j; }); })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j.error || (j.errors || [])[0] || 'فشل'; return j; }); })
       .then(function (m) { msg('الاجتماع خلص والمحضر اتكتب.'); openMeeting(m.id); })
       .catch(function (e) { b.disabled = false; b.textContent = 'إنهاء الاجتماع'; msg(typeof e === 'string' ? e : 'المحضر ماتكتبش. جرّب تاني.', true); });
   };
@@ -132,7 +150,7 @@
     if (!ids.length) { msg('اختار موظف واحد على الأقل', true); return; }
     $('mtCreate').disabled = true;
     fetch('/api/meetings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title, attendees: ids }) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw (j.errors || [])[0] || 0; return j; }); })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw j.error || (j.errors || [])[0] || 0; return j; }); })
       .then(function (m) {
         $('mtTitle').value = ''; Array.prototype.forEach.call($('mtAttendees').querySelectorAll('input:checked'), function (c) { c.checked = false; });
         msg(''); openMeeting(m.id);

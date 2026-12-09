@@ -14,13 +14,36 @@ const FORBIDDEN_RE = /forex|فوركس|trading|تداول|\bcfd\b|crypto|كري�
 const idOk = (s) => typeof s === 'string' && /^[0-9A-Za-z]{1,40}$/.test(s);
 const txt = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const stamp = () => new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 7);
+// Arabic (UTF-8) patterns for ending a meeting by words; NEG_RE vetoes negations.
+const END_RE = /(خلص(نا)?|انهي|أنهي|إنهاء|انهاء|اقفل|أقفل|قفل|نهي).{0,15}(الاجتماع|الميتنج|الاجتماعات)|(الاجتماع|الميتنج).{0,15}(خلص|انتهى|انتهي|اتقفل)|end the meeting|end meeting/i;
+const NEG_RE = /(متقفل|مت?نهي|ماتقفل|متخلص|مش عاوز|مش عايز|لا تنه|don'?t|do not|not yet|لسه)/i;
+const HIST_KEEP = 60, HIST_MSG = 1200;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function parseJsonObj(raw) {
+const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+function tryObj(s) { try { const o = JSON.parse(s); return isObj(o) ? o : null; } catch { return null; } }
+// Index just past the JSON object that starts at s[i] (string/escape aware), or -1.
+function balancedEnd(s, i) {
+  let depth = 0, inStr = false;
+  for (let k = i; k < s.length; k++) {
+    const c = s[k];
+    if (inStr) { if (c === '\\') k++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) return k + 1;
+  }
+  return -1;
+}
+// Strict extractor: a ```json fence first, then the whole text, then the first balanced {...} that really parses.
+// Braces in prose ("use {x} here") are skipped instead of breaking the turn.
+function parseJsonObj(raw, wantKey) {
   const s = String(raw || '');
-  const a = s.indexOf('{'), b = s.lastIndexOf('}');
-  if (a < 0 || b < a) return null;
-  try { const o = JSON.parse(s.slice(a, b + 1)); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; }
+  const ok = (o) => o && (!wantKey || (Array.isArray(wantKey) ? wantKey : [wantKey]).some((k) => k in o));
+  for (const m of s.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) { const o = tryObj(m[1].trim()); if (ok(o)) return o; }
+  const whole = tryObj(s.trim()); if (ok(whole)) return whole;
+  for (let i = s.indexOf('{'); i >= 0; i = s.indexOf('{', i + 1)) {
+    const e = balancedEnd(s, i); if (e < 0) continue;
+    const o = tryObj(s.slice(i, e)); if (ok(o)) return o;
+  }
+  return null;
 }
 
 // Splits the manager's reply into the visible text and the last ```actions block.
@@ -45,7 +68,7 @@ function createManager(deps) {
   const chName = (id) => 'meet-' + id;
   const tasksPath = () => path.join(DATA, 'manager-tasks.json');
   const titleOf = (id) => { const a = agentInfo().find((x) => x.id === id); return a ? a.title : id; };
-  const logLines = (ch) => chatRead(ch).slice(-30).map((m) => `${m.from}: ${m.text}`).join('\n');
+  const logLines = (ch) => chatRead(ch).slice(-30).map((m) => `${m.from}: ${String(m.text || '').slice(0, 1500)}`).join('\n');
 
   function writeAtomic(file, data) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -82,8 +105,6 @@ function createManager(deps) {
         (ti.split(/\s+/).filter((w) => w.length > 3).some((w) => t.includes(w)));
     });
   }
-  const END_RE = /(خلص(نا)?|انهي|أنهي|إنهاء|انهاء|اقفل|أقفل|قفل|نهي).{0,15}(الاجتماع|الميتنج|الاجتماعات)|(الاجتماع|الميتنج).{0,15}(خلص|انتهى|انتهي|اتقفل)|end the meeting|end meeting/i;
-  const NEG_RE = /(متقفل|مت?نهي|ماتقفل|متخلص|مش عاوز|مش عايز|لا تنه|don'?t|do not|not yet|لسه)/i;
   const isEndWords = (t) => END_RE.test(String(t || '')) && !NEG_RE.test(String(t || ''));
 
   async function replyMeeting(id) {
@@ -112,9 +133,9 @@ function createManager(deps) {
       'Reply ONLY with JSON: {"replies":[{"from":"<id>","text":"..."}],"actions":[]}', '',
       ctxLine(), 'Chat so far:', logLines(chName(id)), '', 'Replies:',
     ].join('\n');
-    const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 8 });
+    const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 8, model: 'sonnet' });
     if (!r.ok) return r.err;
-    const o = parseJsonObj(r.text);
+    const o = parseJsonObj(r.text, ['replies', 'actions']);
     if (!o || (!Array.isArray(o.replies) && !Array.isArray(o.actions))) return 'رد الاجتماع ما اتقراش';
     let n = 0;
     for (const x of (Array.isArray(o.replies) ? o.replies : [])) {
@@ -128,6 +149,18 @@ function createManager(deps) {
     return null;
   }
 
+  // Long meetings must not overflow the model context: last HIST_KEEP messages in full (each capped), older ones reduced to a short summary.
+  function minutesHistory(log) {
+    const keep = log.slice(-HIST_KEEP), older = log.slice(0, Math.max(0, log.length - HIST_KEEP));
+    const line = (x) => `${x.from}: ${String(x.text || '').slice(0, HIST_MSG)}`;
+    const out = [];
+    if (older.length) {
+      const owner = older.filter((x) => x.from === 'owner').slice(-10).map((x) => '- ' + String(x.text || '').slice(0, 200));
+      out.push(`[Summary of ${older.length} earlier messages, omitted for length. Speakers: ${[...new Set(older.map((x) => x.from))].join(', ')}. Owner points from that part:`, ...owner, ']');
+    }
+    return out.concat(keep.map(line)).join('\n');
+  }
+
   async function endMeeting(id) {
     const m = readMeeting(id);
     if (!m) return { ok: false, code: 404, err: 'الاجتماع مش موجود' };
@@ -136,11 +169,11 @@ function createManager(deps) {
       'MEETING MINUTES. Write the minutes of this meeting in Egyptian Arabic. Attendee ids: ' + m.attendees.join(', ') + '.',
       'Reply ONLY with JSON: {"summary":"...","decisions":["..."],"tasks":[{"owner":"<attendee id>","task":"...","due":"YYYY-MM-DD or empty"}]}',
       'Only list tasks that were actually agreed in the chat. Do not invent owners.', '',
-      'Chat:', chatRead(chName(id)).map((x) => `${x.from}: ${x.text}`).join('\n'),
+      'Chat:', minutesHistory(chatRead(chName(id))),
     ].join('\n');
-    const r = await runOnce(prompt, { tools: 'Read', timeoutMs: 150000, maxTurns: 4 });
+    const r = await runOnce(prompt, { tools: 'Read', timeoutMs: 150000, maxTurns: 4, model: 'sonnet' });
     if (!r.ok) return { ok: false, code: 502, err: 'المحضر ما اتكتبش: ' + r.err };
-    const o = parseJsonObj(r.text);
+    const o = parseJsonObj(r.text, ['summary', 'decisions', 'tasks']);
     if (!o) return { ok: false, code: 502, err: 'المحضر ما اتقراش، جرّب تاني' };
     const decisions = (Array.isArray(o.decisions) ? o.decisions : []).map((d) => txt(String(d), 300)).filter(Boolean).slice(0, 20);
     const tasks = (Array.isArray(o.tasks) ? o.tasks : [])
@@ -250,13 +283,13 @@ function createManager(deps) {
       'You may research on the web with WebSearch/WebFetch when it helps. You may NOT send or publish anything, post on social media, spend money, or create accounts: for those say you need his explicit go-ahead in words.',
       'Refuse and say why any forbidden work (trading or forex, gambling, riba, alcohol, pork, adult content, anything against Islam).',
       'create_project starts the full company pipeline by itself (intake, quote, plan, design, code, review, QA, devops, drafts). It stops only at owner gates (quote, prototype, launch, invoice, review problems) that Amr answers himself with the approve/edit/reject buttons shown under this chat (or in "في انتظارك"), or by simply writing "موافق" / "ارفض" / "عدل: ..." in plain words. You can never approve, reject or edit a gate yourself: tell him to press the buttons when something waits. Never tell him to type commands or slash commands.',
-      'install_skill: only when Amr asks for a capability that a public skill gives, after you found its SKILL.md on GitHub (https raw/blob link ending in SKILL.md). The server checks and logs it; never invent URLs.',
+      persona ? '' : 'install_skill: only when Amr asks for a capability that a public skill gives, after you found its SKILL.md on GitHub (https raw/blob link ending in SKILL.md). The server checks and logs it; never invent URLs.',
       'You do not write files yourself. The server runs the internal actions you list. Only include the block when he asked for internal work. End your reply with ONE block exactly like this:',
       '```actions',
       '[{"type":"create_project","title":"...","request":"full brief"},',
       ' {"type":"start_project","id":"P-001"},',
-      ' {"type":"install_skill","url":"https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>/SKILL.md","name":"optional-slug"},',
-      ' {"type":"remove_skill","name":"slug"},',
+      persona ? '' : ' {"type":"install_skill","url":"https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>/SKILL.md","name":"optional-slug"},',
+      persona ? '' : ' {"type":"remove_skill","name":"slug"},',
       ' {"type":"create_meeting","title":"...","attendees":["backend","qa"]},',
       ' {"type":"assign_task","owner":"backend","task":"...","project":"P-001","due":"2026-12-12"},',
       ' {"type":"set_task_status","id":"<task id>","status":"done"},',
@@ -267,7 +300,7 @@ function createManager(deps) {
       '```',
       'Allowed employee ids: ' + ids.join(', ') + '. Use only ids and projects listed below; do not invent ids.', '',
       ctx, '', 'Chat so far:', logLines(ch), '', 'Manager reply:',
-    ].join('\n');
+    ].filter((l) => l !== '').join('\n');
   }
 
   async function execAction(a, ch) {
@@ -352,11 +385,11 @@ function createManager(deps) {
   }
 
   // Any chat: the responder (manager, team, an employee) can run the same whitelisted actions for the owner.
-  async function replyManager(ch, who) {
+  async function replyManager(ch, who, model) {
     const ctx = ctxLine();
     const persona = who && who.id !== 'orchestrator' ? who : null;
     const prompt = managerPrompt(agentIds(), ctx, ch, persona);
-    const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 10 });
+    const r = await runOnce(prompt, { tools: WEB_TOOLS, timeoutMs: 150000, maxTurns: 10, model: model === 'haiku' ? 'haiku' : 'sonnet' });
     if (!r.ok) return r.err;
     const { body, actions, bad } = splitActions(r.text);
     chatAppend(ch, persona ? persona.id : 'orchestrator', body || 'تمام.');
@@ -373,4 +406,4 @@ function createManager(deps) {
   };
 }
 
-module.exports = { createManager, splitActions, parseJsonObj, FORBIDDEN_RE, WEB_TOOLS };
+module.exports = { createManager, splitActions, parseJsonObj, FORBIDDEN_RE, END_RE, NEG_RE, WEB_TOOLS };
