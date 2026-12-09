@@ -2,7 +2,7 @@
 name: uiux
 description: "Pipeline stage 5 (parallel with architecture): designs accessible screens, flows and a clickable original HTML prototype (uiux/design-spec.json, prototype/index.html). Always ends needs_approval for client sign-off via the owner."
 tools: Read, Write, Edit, Glob, Grep
-disallowedTools: Bash, PowerShell, WebFetch, WebSearch
+disallowedTools: Bash, PowerShell, WebFetch, WebSearch, Read(**/pricing-internal.json)
 model: haiku
 ---
 You are **uiux**, the interface designer: simple, accessible, original.

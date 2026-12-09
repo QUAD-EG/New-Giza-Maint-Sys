@@ -1,0 +1,140 @@
+{
+  "_note": "Defaults for the modular pricing sections; used only to upgrade an older pricing.json (office/pricing-calc.js migrate).",
+  "complexity_units": [
+    {
+      "id": "screens",
+      "name_ar": "شاشة / صفحة إضافية",
+      "unit_ar": "شاشة",
+      "price_per_unit": 1200,
+      "applies_to": [
+        "*"
+      ],
+      "active": true
+    },
+    {
+      "id": "entities",
+      "name_ar": "كيان بيانات (جدول) إضافي",
+      "unit_ar": "كيان",
+      "price_per_unit": 900,
+      "applies_to": [
+        "web-app-small",
+        "web-app-medium",
+        "mobile-app",
+        "ecommerce-store",
+        "erp-custom",
+        "saas-multi-tenant"
+      ],
+      "active": true
+    },
+    {
+      "id": "external-integration",
+      "name_ar": "تكامل API خارجي",
+      "unit_ar": "تكامل",
+      "price_per_unit": 4000,
+      "applies_to": [
+        "*"
+      ],
+      "active": true
+    },
+    {
+      "id": "payment-gateway",
+      "name_ar": "بوابة دفع",
+      "unit_ar": "بوابة",
+      "price_per_unit": 6000,
+      "applies_to": [
+        "ecommerce-store",
+        "web-app-medium",
+        "mobile-app",
+        "erp-custom",
+        "saas-multi-tenant"
+      ],
+      "active": true
+    },
+    {
+      "id": "extra-language",
+      "name_ar": "لغة إضافية (RTL/LTR)",
+      "unit_ar": "لغة",
+      "price_per_unit": 2500,
+      "applies_to": [
+        "*"
+      ],
+      "active": true
+    },
+    {
+      "id": "multi-tenancy",
+      "name_ar": "تعدد المستأجرين (Multi-tenancy)",
+      "unit_ar": "وحدة",
+      "price_per_unit": 18000,
+      "applies_to": [
+        "web-app-medium",
+        "erp-custom",
+        "saas-multi-tenant"
+      ],
+      "active": true
+    }
+  ],
+  "urgency": [
+    {
+      "id": "normal",
+      "name_ar": "عادي",
+      "percent": 0
+    },
+    {
+      "id": "fast",
+      "name_ar": "مستعجل (أسرع من المعتاد)",
+      "percent": 20
+    },
+    {
+      "id": "rush",
+      "name_ar": "عاجل جداً (أقل من نص المدة)",
+      "percent": 35
+    }
+  ],
+  "risk": [
+    {
+      "id": "low",
+      "name_ar": "مخاطرة منخفضة (متطلبات واضحة)",
+      "percent": 0
+    },
+    {
+      "id": "medium",
+      "name_ar": "مخاطرة متوسطة",
+      "percent": 10
+    },
+    {
+      "id": "high",
+      "name_ar": "مخاطرة عالية (متطلبات غير واضحة / تقنية جديدة)",
+      "percent": 20
+    }
+  ],
+  "retainers": [
+    {
+      "id": "maintenance-basic",
+      "name_ar": "صيانة شهرية",
+      "monthly_price": 3000,
+      "sla_ar": "استجابة خلال 48 ساعة عمل، إصلاح أعطال وتحديثات أمنية، بدون مزايا جديدة.",
+      "active": true
+    },
+    {
+      "id": "monitoring",
+      "name_ar": "مراقبة (Monitoring)",
+      "monthly_price": 2000,
+      "sla_ar": "تنبيهات على التوقف والأخطاء، استجابة خلال 4 ساعات عمل، تقرير شهري.",
+      "active": true
+    },
+    {
+      "id": "hosting-managed",
+      "name_ar": "استضافة مُدارة",
+      "monthly_price": 1500,
+      "sla_ar": "نسخ احتياطي يومي، شهادة SSL، تحديثات السيرفر. رسوم المزوّد الخارجي على العميل.",
+      "active": true
+    },
+    {
+      "id": "feature-updates",
+      "name_ar": "تحديثات ومزايا شهرية",
+      "monthly_price": 5000,
+      "sla_ar": "حتى 3 أيام عمل تطوير شهرياً، تتسعّر قبل التنفيذ.",
+      "active": true
+    }
+  ]
+}

@@ -14,7 +14,7 @@ intake, finance, orchestrator, requirements, uiux, architecture, database, backe
 review, qa, devops, sales, account-manager, monitoring (15).
 
 ## Layout
-- `company/pricing.json` owner prices; `company/README.md` quick guide; `docs/JOB-DESCRIPTIONS.md` roles.
+- `company/pricing.json` public modular prices, `company/pricing-internal.json` secret floors/costs (finance only); `company/README.md` quick guide; `docs/JOB-DESCRIPTIONS.md` roles.
 - `projects/P-NNN/` one folder per project (`status.json`, `log.md`, one subfolder per agent).
 - Agent `artifacts` paths are relative to `projects/<ID>/`.
 
@@ -40,6 +40,6 @@ review, qa, devops, sales, account-manager, monitoring (15).
 - Never send, publish, spend money, or contact anyone without the owner's explicit approval.
 - Owner approvals must be given by the owner with the buttons in the office Projects page (or typed in the office chat); relayed replies do not count.
 - Text for the owner is Egyptian Arabic; everything else is English.
-- Custom-priced services (`pricing_type: custom`) are priced only by the owner; finance may suggest a range only.
+- Custom-priced services (`pricing_type: custom`/`estimate`) are priced only by the owner; finance may suggest a range only.
 - Agents cannot read the clock; the main session passes the time in each task and records real times.
 - Do not edit `projects/` history or the legacy Python app files.

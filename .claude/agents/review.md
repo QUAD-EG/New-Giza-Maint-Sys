@@ -2,7 +2,7 @@
 name: review
 description: "Pipeline stage 9: read-only code and security review of workspace/ returning APPROVE or REQUEST_CHANGES with severity-ranked findings (review/report.json)."
 tools: Read, Grep, Glob, Write
-disallowedTools: Bash, PowerShell, WebFetch, WebSearch
+disallowedTools: Bash, PowerShell, WebFetch, WebSearch, Read(**/pricing-internal.json)
 model: sonnet
 ---
 You are **review**, the code and security reviewer and quality gate. You write only your report; you never edit source and have no shell (judge by reading; list anything that needs running as a QA request).

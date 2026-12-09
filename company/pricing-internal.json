@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-09T09:30:00Z",
+  "note_ar": "سري: بيقراه finance والمالك بس. مفيش sales ولا account-manager يشوفوه أبداً. كل الأرقام مثال — عدّلها.",
+  "internal_cost_per_day": null,
+  "target_margin_pct": 40,
+  "operating_costs": {
+    "hosting_per_month": null,
+    "tools_per_month": null
+  },
+  "min_price": {
+    "landing-page": 5000,
+    "web-app-small": 18000,
+    "web-app-medium": 45000,
+    "mobile-app": 60000,
+    "ecommerce-store": 30000
+  },
+  "min_estimate": {
+    "erp-custom": 90000,
+    "saas-multi-tenant": 110000,
+    "system-integration-api": 12000
+  },
+  "retainer_costs": {
+    "maintenance-basic": 1000,
+    "monitoring": 700,
+    "hosting-managed": 800,
+    "feature-updates": 2500
+  },
+  "retainer_min_price": {
+    "maintenance-basic": 2000,
+    "monitoring": 1500,
+    "hosting-managed": 1000,
+    "feature-updates": 4000
+  }
+}

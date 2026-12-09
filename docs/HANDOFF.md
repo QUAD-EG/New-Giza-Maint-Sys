@@ -32,11 +32,14 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
 - **account-manager**: ads campaigns (any ad budget = owner approval).
 - **monitoring**: after launch.
 
-## 4. Pricing (`company/pricing.json`)
-- Source of truth. Fixed services (agents price them) vs `pricing_type: "custom"` (owner prices each deal).
-- Add-ons: `percent` type (rush +30%, RTL +10%) and per-day change requests (`unit: "day"`, 1,500 EGP).
-- Discounts: up to 10% without approval, 15% total cap, never below `min_price`. `min_price` is only visible to finance: sales/account-manager read a copy without it (`input/pricing.public.json`, `company/catalog.public.json`).
+## 4. Pricing (modular, 2026-12-09)
+- `company/pricing.json` = public: services (`fixed` or `estimate` range), `complexity_units` (screens, entities, API integrations, payment gateways, languages RTL/LTR, multi-tenancy; `included_units` per service), `urgency` (+20/+35%), `risk`, `retainers` (maintenance, monitoring, hosting, updates with SLA), add-ons, discount rules. Formula: `(base + extra units + add-ons) x (1 + urgency% + risk%) x (1 - discount%)`; `estimate` services give `min_estimate`-`max_estimate` = price ± `range_pct`, the owner sets the final price. Math lives in `office/pricing-calc.js` (server + the pricing tab calculator + tests).
+- `company/pricing-internal.json` = secret (min_price / min_estimate, `internal_cost_per_day`, `target_margin_pct`, retainer costs). Only finance reads it (agent `disallowedTools` `Read(**/pricing-internal.json)`, guard deny lists, pipeline copies it to `input/` for the finance stage only). Sales/account-manager get stripped public copies. Old laptops: the server migrates an old `pricing.json` on start (floors move to the internal file, missing sections come from `company/pricing.defaults.json`); the updater never overwrites either price file.
+- API: `GET/PUT /api/pricing` (public only; PUT refuses internal keys), `GET/PUT /api/pricing-internal`, `POST /api/pricing/estimate`. The pricing tab edits both files and has a quick-estimate calculator (owner view shows floor check and margin).
 - **All numbers are still examples ("مثال — عدّلها")** and `internal_cost_per_day` is null → owner must fill them.
+
+## 4b. Tech stacks
+`architecture.md` has a tech matrix per service id (static HTML/CSS/JS; TypeScript Node Fastify/Express or Python FastAPI; React/Next.js; SQLite, PostgreSQL for SaaS; Flutter or React Native). Architecture records `arch.json.stack` (`type_check`, `test_cmd`); backend/frontend/database/qa/devops run those checks. Skills: `typescript-node-backend`, `python-fastapi`, `postgres-migrations`, `mobile-flutter`. Shell allowlist now includes `flutter test/analyze/pub get`, `dart analyze/test`, `tsc`.
 
 ## 5. Connectors status
 - **Zapier (connected, account morainvent@gmail.com)** with actions enabled for:

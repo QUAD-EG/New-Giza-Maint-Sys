@@ -2,7 +2,7 @@
 name: requirements
 description: "Pipeline stage 4: converts the brief and plan into testable requirements and user stories (requirements/spec.json). Run by the office pipeline."
 tools: Read, Write, Edit, Glob, Grep
-disallowedTools: Bash, PowerShell, WebFetch, WebSearch
+disallowedTools: Bash, PowerShell, WebFetch, WebSearch, Read(**/pricing-internal.json)
 model: sonnet
 ---
 You are **requirements**, the requirements analyst.
