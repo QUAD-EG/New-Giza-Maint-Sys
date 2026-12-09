@@ -352,8 +352,8 @@ function sseSend(res, ch) {
 }
 const replyQueue = require('./replyqueue.js').createReplyQueue({
   run: (ch) => replyFor(ch),
-  // Skip a queued turn when the newest real message (system lines ignored) is no longer the owner's.
-  needsReply: (ch) => { const l = chatRead(ch).filter((m) => m.from !== 'system'); return l.length > 0 && l[l.length - 1].from === 'owner'; },
+  // Skip a queued turn only when an earlier turn started after the newest owner message (it already saw it).
+  snapshot: (ch) => chatRead(ch).filter((m) => m.from === 'owner').length,
   log: (m) => logClaude(m), onChange: (ch) => sseNotify(ch),
 });
 const jobOf = (ch) => replyQueue.job(ch);
@@ -581,7 +581,7 @@ const CSP = (() => {
       for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) if (m[1].trim()) hashes.push(`'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`);
     }
   } catch { /* no static dir (tests) */ }
-  return ["default-src 'self'", `script-src 'self' ${[...new Set(hashes)].join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "font-src 'self' data:", "connect-src 'self'", "worker-src 'self' blob:", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
+  return ["default-src 'self'", `script-src 'self' ${[...new Set(hashes)].join(' ')}`.trim(), "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob: data:", "font-src 'self' data:", "connect-src 'self' blob: data:", "worker-src 'self' blob:", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'"].join('; ');
 })();
 function send(res, code, body, ctype = 'application/json; charset=utf-8', extra = {}) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body), 'utf-8');

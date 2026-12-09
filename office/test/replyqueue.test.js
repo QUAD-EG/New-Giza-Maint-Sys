@@ -19,8 +19,8 @@ test('reply queue is FIFO: rapid messages are all handled in order, none dropped
 });
 
 test('a turn is skipped when the newest owner message was already answered; errors are kept', async () => {
-  let answered = false, runs = 0;
-  const q = createReplyQueue({ run: async () => { runs++; answered = true; return 'boom'; }, needsReply: () => !answered });
+  let owners = 2, runs = 0;
+  const q = createReplyQueue({ run: async () => { runs++; return 'boom'; }, snapshot: () => owners });
   q.enqueue('c'); q.enqueue('c');
   await tick(); await tick(); await tick();
   assert.strictEqual(runs, 1);
@@ -31,4 +31,13 @@ test('queue is bounded', () => {
   const q = createReplyQueue({ run: () => new Promise(() => {}) });
   let accepted = 0; for (let i = 0; i < q.MAX + 10; i++) if (q.enqueue('z')) accepted++;
   assert.ok(accepted <= q.MAX + 1);
+});
+
+test('a message that arrives while a turn runs still gets its own turn', async () => {
+  let owners = 1, runs = 0, release;
+  const q = createReplyQueue({ run: async () => { runs++; await new Promise((r) => { release = r; }); return null; }, snapshot: () => owners });
+  q.enqueue('d'); await tick();
+  owners = 2; q.enqueue('d'); owners = 3; q.enqueue('d');
+  release(); await tick(); release(); await tick(); await tick();
+  assert.strictEqual(runs, 2); // turn 2 saw both late messages, turn 3 is redundant
 });
