@@ -922,6 +922,9 @@ function quit(code) {
 setInterval(() => {
   // Closing the window ends everything: server, port, tunnel and Tailscale serving.
   if (pinged && Date.now() - lastPing > 150000) {
+    // Keep running while an agent job or an enabled phone session needs the server (launcher stops it after they end).
+    let st = {}; try { st = remote.status() || {}; } catch (_) { /* none */ }
+    if (pipeline.anyRunning() || routineBusy.v || (st.hasPassword && st.enabled)) return;
     console.log('office tab closed; stopping server');
     quit(0);
   }
