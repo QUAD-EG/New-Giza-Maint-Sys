@@ -1,7 +1,0 @@
-node-runtime/
-.env
-.env.*
-*.log
-node_modules/
-projects/
-company/metrics.jsonl
