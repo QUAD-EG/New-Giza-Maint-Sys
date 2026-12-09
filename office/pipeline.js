@@ -160,7 +160,7 @@ function createPipeline(d) {
     if (st.agent === 'finance') { try { fs.copyFileSync(path.join(path.dirname(pricingFile), 'pricing-internal.json'), innCopy); } catch { /* optional */ } }
     else { try { fs.unlinkSync(innCopy); } catch { /* none */ } }
     let r;
-    try { r = await runAgent(`${agentBody(st.agent)}\n\n${SAFETY}${SHELL_AGENTS.includes(st.agent) ? '\n' + SHELL_NOTE : '\nNo shell is available to you.'}\n\n${lines.join('\n')}`, { cwd: pd, timeoutMs: 1200000, maxTurns: 60, shell: SHELL_AGENTS.includes(st.agent), model: agentModel(st.agent), guard: guardFor(st.agent, pd) }); } finally { if (st.agent === 'finance') { try { fs.unlinkSync(innCopy); } catch { /* gone */ } } }
+    try { r = await runAgent(`${agentBody(st.agent)}\n\n${SAFETY}${SHELL_AGENTS.includes(st.agent) ? '\n' + SHELL_NOTE : '\nNo shell is available to you.'}\n\n${lines.join('\n')}`, { cwd: pd, timeoutMs: 1200000, maxTurns: 60, shell: SHELL_AGENTS.includes(st.agent), model: agentModel(st.agent), guard: guardFor(st.agent, pd), secret: st.agent === 'finance' }); } finally { if (st.agent === 'finance') { try { fs.unlinkSync(innCopy); } catch { /* gone */ } } }
     const sj = rj(stageFile);
     const tokens = r && Number.isFinite(r.tokens) ? r.tokens : null;
     if (!sj || sj.placeholder || !['done', 'failed', 'needs_approval'].includes(sj.status)) {

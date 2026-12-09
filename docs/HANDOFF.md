@@ -52,7 +52,7 @@ Pipeline: intake → finance(quote) [gate] → orchestrator → requirements →
   (bridge binds to 127.0.0.1 only; `send_file` restricted to a `store/outbox` folder). **QR not scanned yet;
   not registered as MCP.** It runs only on the laptop, not in the cloud. Uses a separate number, replies only, drafts until approved.
   If WhatsApp is needed from the cloud, discuss an alternative with the owner first.
-- GitHub: this private repo `AmrAdel181922/QUAD`.
+- GitHub: this private repo `QUAD-EG/QUAD`.
 
 ## 6. Trial run P-001 (To-do app) — results and lessons
 `projects/P-001/` holds the trial (intake → uiux done, stopped by the owner during database). Price set by owner: 7,000 EGP.
@@ -109,3 +109,8 @@ Run after any pipeline/agent/security change, on the laptop, from the office app
 10. Close the app window: server, port, tunnel and session end (`/api/quit`); verify the window and port are gone.
 Record the result (pass/fail per step, what could not be verified) in the project `log.md` (append only).
 Automated checks that must be green first: `node office/check-syntax.js` and `node --test office/test/*.test.js` (also run by CI on ubuntu + windows, Node 22).
+
+## Secret price file lock (2026-12-09)
+Only finance and the manager chat (`secret: true` in `runOnce`) may read `company/pricing-internal.json` / `owner-margin.json`.
+Every other run gets the `guard.js` hook (now also on Bash: no `..`, absolute paths, `~`, `$`, backticks, no secret names), a Read/Edit/Write deny rule,
+and no `cat/type/head/tail/grep/git log/git diff`. Known limit: a node/python script written by an employee could build the path itself; the repo file holds placeholder numbers only, real ones stay on the owner's machine.

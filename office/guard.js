@@ -18,10 +18,26 @@ function real(p) { // realpath of the nearest existing ancestor + the rest, so s
 const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
 const inside = (child, dir) => { const c = norm(child), d = norm(dir); return c === d || c.startsWith(d.endsWith(path.sep) ? d : d + path.sep); };
 
+// The secret price files: only runs started with QUAD_GUARD_ALLOW_SECRET=1 (finance, the manager chat) may touch them.
+const SECRET_NAME = /pricing[-_. ]?internal|owner[-_. ]?margin/i;
+// Bash for code employees: cwd is the project folder, so any way out of it (.., absolute, ~, variables, backticks) or any
+// mention of a secret file is refused. Read/Grep/Glob tools do the inspection (they pass through the checks below).
+function checkBash(cmd, env) {
+  if (typeof cmd !== 'string' || !cmd || cmd.includes('\0')) return 'bad command';
+  if (env.QUAD_GUARD_ALLOW_SECRET === '1') return null;
+  cmd = cmd.replace(/\/dev\/null/g, 'NUL_');
+  if (SECRET_NAME.test(cmd) || /(^|[\s/\\'"=])company[\\/]/i.test(cmd)) return 'secret price files are off limits for this employee';
+  if (/(^|[\s;&|<>('"=:])\.\.([\\/\s;&|<>)'"]|$)/.test(cmd)) return 'shell commands must stay inside the project folder (no ..)';
+  if (/(^|[\s;&|<>('"=])(\/|\\|~|[A-Za-z]:[\\/])/.test(cmd)) return 'shell commands must use relative paths inside the project folder';
+  if (/[`$]/.test(cmd) || /%[A-Za-z_]+%/.test(cmd)) return 'variables and command substitution are not allowed in shell commands';
+  return null;
+}
+
 // returns null when allowed, else a reason string
 function check(call, env = process.env) {
   const tool = call && call.tool_name; const inp = (call && call.tool_input) || {};
   const cwd = (call && call.cwd) || process.cwd();
+  if (tool === 'Bash') return checkBash(inp.command, env);
   const reads = split(env.QUAD_GUARD_READ).map(real), writes = split(env.QUAD_GUARD_WRITE).map(real), deny = split(env.QUAD_GUARD_DENY).map(real);
   if (!reads.length && !writes.length) return 'guard not configured';
   let target = null, mode;
@@ -32,6 +48,7 @@ function check(call, env = process.env) {
   if (typeof target !== 'string' || !target || target.includes('\0')) return 'bad path';
   if (tool === 'Glob' && typeof inp.pattern === 'string' && (/(^|[\\/])\.\.([\\/]|$)/.test(inp.pattern) || /^([\\/~]|[A-Za-z]:)/.test(inp.pattern))) return 'glob pattern must be relative and stay inside the folder';
   const full = real(path.isAbsolute(target) ? target : path.resolve(cwd, target));
+  if (env.QUAD_GUARD_ALLOW_SECRET !== '1' && SECRET_NAME.test(full)) return `${path.basename(full)} is off limits for this employee`;
   if (deny.some((d) => inside(full, d))) return `${path.basename(full)} is off limits for this employee`;
   // a search over a folder that contains a denied file would print its contents (Grep/Glob with any pattern)
   if (tool === 'Glob' || tool === 'Grep') if (deny.some((d) => inside(d, full) && /pricing-internal|owner-margin/i.test(path.basename(d)))) return `${path.basename(full)} contains files that are off limits; search a narrower folder`;
