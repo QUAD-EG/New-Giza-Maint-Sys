@@ -1,0 +1,27 @@
+{
+  "name": "نيوجيزه — نظام الصيانة",
+  "short_name": "نيوجيزه",
+  "description": "نظام إدارة بلاغات الصيانة والتذاكر مع إشعارات فورية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "447x447",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "447x447",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
