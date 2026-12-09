@@ -167,11 +167,23 @@ async function openWindow(exe) {
 async function watchWindowThenStop() {
   const appearBy = Date.now() + 20000;
   while (!fs.existsSync(LOCK_FILE) && Date.now() < appearBy) await sleep(500);
-  if (!fs.existsSync(LOCK_FILE)) { log('no window lockfile; server stops itself when the page goes quiet'); server = null; return; }
+  if (!fs.existsSync(LOCK_FILE)) {
+    // Browser reused another profile or the default browser opened: no lockfile to watch.
+    // Detach and let the server stop itself when the page goes quiet (it waits for jobs/phone sessions).
+    log('no window lockfile; server stops itself when the page goes quiet');
+    server = null;
+    return;
+  }
   let missing = 0;
   while (missing < 3 && !serverExited) {
     await sleep(1000);
     missing = fs.existsSync(LOCK_FILE) ? 0 : missing + 1;
+  }
+  // Window gone: if a job or phone session is still active, wait for it to end before stopping.
+  if (await shouldKeepServer()) {
+    log('browser window closed but a job or phone session is active; waiting');
+    while (!serverExited && await shouldKeepServer()) await sleep(5000);
+    if (serverExited) { await shutdown(0); return; }
   }
   log('browser window closed; stopping everything');
   await new Promise((res) => {
@@ -181,6 +193,11 @@ async function watchWindowThenStop() {
   await sleep(1500);
   await freePort();
   await shutdown(0);
+}
+
+// True while an agent job runs or a phone session is enabled: the server must not be killed then.
+async function shouldKeepServer() {
+  return (await busy()) || (await remoteOn());
 }
 
 async function remoteOn() {
@@ -240,6 +257,12 @@ async function main() {
       await watchWindowThenStop();
       return;
     }
+    if (await shouldKeepServer()) {
+      log(`running server build=${running ? running.build : 'none'} differs from ${want}, but a job or phone session is active; keeping it`);
+      await openWindow(exe);
+      await watchWindowThenStop();
+      return;
+    }
     log(`running server build=${running ? running.build : 'none'} differs from ${want}; replacing it`);
     await freePort();
   }
@@ -284,15 +307,19 @@ async function main() {
   await watchWindowThenStop();
 }
 
-process.on('SIGINT', () => { shutdown(0); });
-process.on('SIGTERM', () => { shutdown(0); });
-process.on('exit', () => {
-  if (server && server.pid && !serverExited) {
-    spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-  }
-});
+if (require.main === module) {
+  process.on('SIGINT', () => { shutdown(0); });
+  process.on('SIGTERM', () => { shutdown(0); });
+  process.on('exit', () => {
+    if (server && server.pid && !serverExited) {
+      spawnSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    }
+  });
 
-main().catch((e) => {
-  fatal(`Launcher error: ${e && e.message}`);
-  shutdown(1);
-});
+  main().catch((e) => {
+    fatal(`Launcher error: ${e && e.message}`);
+    shutdown(1);
+  });
+}
+
+module.exports = { shouldKeepServer, busy, remoteOn, watchWindowThenStop, main, BASE_URL, PORT };

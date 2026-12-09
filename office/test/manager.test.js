@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createManager, splitActions, FORBIDDEN_RE } = require('../manager.js');
+const { createManager, splitActions, parseJsonObj, FORBIDDEN_RE, END_RE, NEG_RE } = require('../manager.js');
 
 function setup(answers) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'quad-mgr-'));
@@ -169,4 +169,58 @@ test('employee chat runs actions with the same whitelist and screen', async () =
   assert.ok(out.some((x) => x.startsWith('backend:حاضر')));
   assert.ok(out.some((x) => /✔ اتكلّف/.test(x)));
   assert.ok(out.some((x) => /ممنوع/.test(x)));
+});
+
+test('Arabic patterns are valid UTF-8 and match what they should', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'manager.js'), 'utf8');
+  assert.ok(!src.includes('\ufffd'), 'no replacement characters in manager.js');
+  for (const w of ['فوركس', 'تداول', 'كريبتو', 'كازينو', 'قمار', 'ربا', 'خمر', 'لحم خنزير', 'إباحي']) assert.ok(FORBIDDEN_RE.test('مشروع ' + w + ' للعميل'), w);
+  assert.ok(!FORBIDDEN_RE.test('موقع عيادة أسنان'));
+  for (const w of ['خلصنا الاجتماع', 'انهي الاجتماع', 'أنهي الاجتماع', 'إنهاء الاجتماع', 'اقفل الاجتماع', 'الاجتماع خلص', 'الاجتماع انتهى', 'end the meeting']) assert.ok(END_RE.test(w), w);
+  assert.ok(!END_RE.test('ابدأ اجتماع جديد عن التصميم'));
+  for (const w of ['لسه متخلصش', 'مش عايز أنهي الاجتماع', 'لا تنهي الاجتماع', "don't end the meeting"]) assert.ok(NEG_RE.test(w), w);
+  assert.ok(!NEG_RE.test('خلصنا الاجتماع شكرا'));
+});
+
+test('parseJsonObj ignores braces in prose and prefers fenced JSON', () => {
+  assert.deepStrictEqual(parseJsonObj('بص {كده} وبعدين ```json\n{"replies":[]}\n``` وكمان {تاني}'), { replies: [] });
+  assert.deepStrictEqual(parseJsonObj('رد: استخدم {x} هنا. {"summary":"تمام","tasks":[]} خلص }', ['summary']), { summary: 'تمام', tasks: [] });
+  assert.deepStrictEqual(parseJsonObj('{"a":"} {"}'), { a: '} {' });
+  assert.strictEqual(parseJsonObj('no json {here'), null);
+  assert.strictEqual(parseJsonObj('{"x":1}', ['replies']), null);
+});
+
+test('meeting reply survives braces in prose and uses sonnet', async () => {
+  const t = setup([ok('أكيد {بالطبع}\n{"replies":[{"from":"backend","text":"تمام"}]}')]);
+  const { meeting } = t.mgr.createMeeting('x', ['backend']);
+  t.chats['meet-' + meeting.id].push({ from: 'owner', text: 'قول رأيك يا backend' });
+  t.calls.length = 0;
+  assert.strictEqual(await t.mgr.replyMeeting(meeting.id), null);
+  assert.strictEqual(t.calls[0].opts.model, 'sonnet');
+  assert.strictEqual(t.chats['meet-' + meeting.id].at(-1).text, 'تمام');
+});
+
+test('employee chat prompt has no skill actions; manager chat has them; models route', async () => {
+  const t = setup([ok('تمام'), ok('تمام'), ok('تمام')]);
+  await t.mgr.replyManager('backend', { id: 'backend', title: 'المبرمج', body: '' }, 'haiku');
+  await t.mgr.replyManager('manager');
+  await t.mgr.replyManager('backend', { id: 'backend', title: 'المبرمج', body: '' }, 'sonnet');
+  assert.ok(!/install_skill|remove_skill/.test(t.calls[0].prompt));
+  assert.ok(/install_skill/.test(t.calls[1].prompt));
+  assert.deepStrictEqual(t.calls.map((c) => c.opts.model), ['haiku', 'sonnet', 'sonnet']);
+});
+
+test('endMeeting caps the history it sends to the model', async () => {
+  const t = setup([ok(JSON.stringify({ summary: 's', decisions: [], tasks: [] }))]);
+  const { meeting } = t.mgr.createMeeting('long', ['backend']);
+  const ch = 'meet-' + meeting.id;
+  for (let i = 0; i < 400; i++) t.chats[ch].push({ from: i % 2 ? 'backend' : 'owner', text: 'رسالة رقم ' + i + ' ' + 'ي'.repeat(3000) });
+  t.calls.length = 0;
+  const r = await t.mgr.endMeeting(meeting.id);
+  assert.ok(r.ok);
+  const p = t.calls[0].prompt;
+  assert.strictEqual(t.calls[0].opts.model, 'sonnet');
+  assert.ok(p.length < 100000, 'prompt length ' + p.length);
+  assert.ok(p.includes('رسالة رقم 399') && !p.includes('رسالة رقم 100 '));
+  assert.ok(/Summary of 341 earlier messages/.test(p));
 });

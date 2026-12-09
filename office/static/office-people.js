@@ -67,10 +67,17 @@ export class Person {
     this.root = new THREE.Group(); this.root.userData.id = id; this._ownMats = [];
     this.model = SkeletonUtils.clone(t.obj); this.root.add(this.model);
     const tint = new THREE.Color(TINTS[idx % TINTS.length]);
+    // Models whose material names match nothing (e.g. a single-material avatar) would stay flat light-gray: tint every material with a stronger per-person colour instead.
+    let named = false; this.model.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (TINT_MAT.test(m.name || '')) named = true; }); });
+    const strong = new THREE.Color().setHSL((idx * 0.137) % 1, 0.42, 0.5);
     this.model.traverse((o) => {
       if (!o.isMesh) return; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const ms = Array.isArray(o.material) ? o.material : [o.material], out = ms.map((m) => {
-        if (!TINT_MAT.test(m.name || '')) return m; const c = m.clone(); c.color.multiply(tint); this._ownMats.push(c); return c; });
+        if (named && !TINT_MAT.test(m.name || '')) return m;
+        let c = m.clone();
+        if (c.isMeshBasicMaterial) { const s = new THREE.MeshStandardMaterial({ map: c.map, color: c.color, roughness: 0.75, metalness: 0 }); c.dispose(); c = s; }   // flat unlit -> shaded
+        if (named) c.color.multiply(tint); else c.color.lerp(strong, 0.55);
+        this._ownMats.push(c); return c; });
       o.material = Array.isArray(o.material) ? out : out[0];
     });
     this.b = {}; BONES.forEach((n) => { this.b[n] = this.model.getObjectByName(t.prefix + n) || null; });
@@ -82,6 +89,7 @@ export class Person {
     this.proxy = new THREE.Mesh(sharedProxy, new THREE.MeshBasicMaterial({ visible: false })); this.proxy.position.y = 0.92; this.proxy.userData.id = id; this.root.add(this.proxy);
     this.tag = new THREE.Group(); this.label = makeLabel(id, 1.1, 0.22, 'rgba(15,23,42,.72)'); this.tag.add(this.label);
     this.dotMat = new THREE.SpriteMaterial({ map: sharedDot, color: ST.idle[1], depthTest: false, transparent: true });
+    this.labelFull = true;
     this.dot = new THREE.Sprite(this.dotMat); this.dot.scale.set(0.15, 0.15, 1); this.dot.position.x = -0.66; this.dot.renderOrder = 11; this.tag.add(this.dot);
     this.bubble = makeLabel('…', 2.2, 0.5, 'rgba(255,255,255,.96)', '#111827'); this.bubble.visible = false; this.root.add(this.bubble, this.tag);
     // state
@@ -101,6 +109,11 @@ export class Person {
     this.spot = spot; this.pos.copy(spot.front); this.sitFrom.copy(spot.front); this.sitW = this.sitT = 1; this.yaw = this.yawT = spot.yaw; this.loc = 'seat';
   }
   setTitle(t) { this.label.userData.set(t); }
+  // Overview zoom: idle desks show only the status dot; the full role label appears on hover, selection or close zoom.
+  setLabelFull(on) {
+    on = Boolean(on); if (on === this.labelFull) return; this.labelFull = on;
+    this.label.visible = on; this.dot.position.x = on ? -0.66 : 0;
+  }
   setStatus(s) {
     if (s === this.status) return; this.status = s; this.dotMat.color.set(ST[s][1]);
     const h = this.plan[0]; if (h && h.k === 'hold' && !h.keep) this.plan.length = 0;

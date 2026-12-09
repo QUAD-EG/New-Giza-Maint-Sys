@@ -10,7 +10,7 @@ const sec = $('tab-office3d'), wrap = $('o3Wrap'), stateEl = $('o3State'), panel
 const V3 = (a) => new THREE.Vector3(...a);
 const VIEW3D = { pos: V3(CAMERA.view3d.pos), tgt: V3(CAMERA.view3d.tgt) }, VIEWTOP = { pos: V3(CAMERA.top.pos), tgt: V3(CAMERA.top.tgt) };
 
-let renderer, scene, camera, controls, world, brain, clock = new THREE.Clock();
+let hoverId = null, renderer, scene, camera, controls, world, brain, clock = new THREE.Clock();
 let inited = false, failed = false, running = false, top = false, anim = null, T = 0;
 let data = new Map(), timer = null, selected = null, loadingData = false, dataErr = false;
 let assetsState = 'idle', assetsErr = '', people = new Map(), roomPick = [], personPick = [];
@@ -114,7 +114,8 @@ function setupPicking() {
     const rh = ray.intersectObjects(roomPick, false)[0]; return rh ? rh.object.userData : null;
   };
   cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  cv.addEventListener('pointermove', (e) => { if (e.buttons) return; cv.style.cursor = pick(e) ? 'pointer' : 'grab'; });
+  cv.addEventListener('pointermove', (e) => { if (e.buttons) return; const u = pick(e); hoverId = u && u.id ? u.id : null; cv.style.cursor = u ? 'pointer' : 'grab'; });
+  cv.addEventListener('pointerleave', () => { hoverId = null; });
   cv.addEventListener('click', (e) => {
     if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
     const u = pick(e); if (!u) return closePanel();
@@ -162,7 +163,7 @@ window.office3dEndMeeting = () => { setMeeting(false); pendingMeeting = null; if
 function frame() {
   if (!running) return; requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.1); T += dt;
-  if (brain) { brain.update(dt); people.forEach((p) => p.update(dt, T)); }
+  if (brain) { brain.update(dt); people.forEach((p) => { p.update(dt, T); const near = camera.position.distanceTo(p.root.position) < 11; p.setLabelFull(near || p.id === hoverId || p.id === selected || p.status === 'needs_approval'); }); }
   if (anim) {
     const f = Math.min(1, (performance.now() - anim.t0) / CAMERA.animMs), e = f * f * (3 - 2 * f);
     camera.position.lerpVectors(anim.p0, anim.v.pos, e); controls.target.lerpVectors(anim.t0v, anim.v.tgt, e); if (f >= 1) anim = null;

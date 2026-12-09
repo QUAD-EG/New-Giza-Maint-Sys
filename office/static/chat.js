@@ -21,6 +21,56 @@
     return a;
   }
 
+  // Safe Markdown: DOM nodes only (textContent), never innerHTML. Supports ``` code blocks, `code`, **bold**, *italic*, [text](http(s) url), "- " lists.
+  function inline(parent, text) {
+    var re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\((?:https?:\/\/)[^)\s]+\))/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var t = m[0];
+      if (t[0] === '`') parent.appendChild(el('code', {}, t.slice(1, -1)));
+      else if (t.slice(0, 2) === '**') parent.appendChild(el('strong', {}, t.slice(2, -2)));
+      else if (t[0] === '*') parent.appendChild(el('em', {}, t.slice(1, -1)));
+      else { var k = /^\[([^\]]+)\]\((.+)\)$/.exec(t); var a = el('a', { href: k[2], target: '_blank', rel: 'noopener noreferrer' }, k[1]); parent.appendChild(a); }
+      last = m.index + t.length;
+    }
+    if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function markdown(text) {
+    var box = el('div', { 'class': 'msg-text' }), lines = String(text || '').split('\n'), i = 0, para = null, list = null;
+    function flush() { para = null; list = null; }
+    while (i < lines.length) {
+      var ln = lines[i];
+      if (/^```/.test(ln)) {
+        flush(); var code = []; i++;
+        while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+        i++; var pre = el('pre', { 'class': 'msg-code', dir: 'ltr' }); pre.appendChild(el('code', {}, code.join('\n'))); box.appendChild(pre); continue;
+      }
+      var li = /^\s*[-*]\s+(.*)$/.exec(ln);
+      if (li) { if (!list) { para = null; list = el('ul', { 'class': 'msg-list' }); box.appendChild(list); } var item = el('li'); inline(item, li[1]); list.appendChild(item); i++; continue; }
+      if (!ln.trim()) { flush(); i++; continue; }
+      list = null;
+      if (!para) { para = el('div', { 'class': 'msg-p' }); box.appendChild(para); } else para.appendChild(document.createElement('br'));
+      inline(para, ln); i++;
+    }
+    return box;
+  }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, no) {
+      var x = el('textarea', { 'aria-hidden': 'true' }); x.value = t; x.style.cssText = 'position:fixed;opacity:0;top:0';
+      document.body.appendChild(x); x.select();
+      try { document.execCommand('copy') ? ok() : no(); } catch (e) { no(e); } document.body.removeChild(x);
+    });
+  }
+  function copyBtn(text) {
+    var b = el('button', { type: 'button', 'class': 'msg-copy', title: 'نسخ', 'aria-label': 'نسخ الرسالة' }, '⧉');
+    b.onclick = function () {
+      copyText(text).then(function () { b.textContent = '✓'; }, function () { b.textContent = '✖'; })
+        .then(function () { setTimeout(function () { b.textContent = '⧉'; }, 1500); });
+    };
+    return b;
+  }
+
   // mount(container, channel, opts{showSender, typingName, onMessages, readOnly}) -> {start, stop, setReadOnly}
   function mount(box, channel, opts) {
     opts = opts || {};
@@ -38,25 +88,32 @@
     var vnote = el('div', { 'class': 'chat-err', role: 'status' }); vnote.hidden = true;
     form.append(lb, row, vnote); box.append(list, typing, err, form);
     var voice = window.OfficeVoice ? window.OfficeVoice.attach(ta, mic, vnote) : null;
-    var timer = null, busy = false, loaded = false, lastKey = '', fast = null, polling = false, active = true;
+    var timer = null, busy = false, loaded = false, fast = null, polling = false, active = true, es = null;
 
+    var shown = [], prevFrom = null;
+    function keyOf(m) { return (m.from || '') + '|' + (m.at || '') + '|' + (m.text || ''); }
+    function addMsg(m) {
+      if (m.from === 'system') { list.appendChild(el('div', { 'class': 'msg-sys' }, m.text || '')); prevFrom = null; return; }
+      var own = m.from === 'owner', grouped = prevFrom === m.from;
+      var wrap = el('div', { 'class': 'msg-row ' + (own ? 'mine' : 'theirs') + (grouped ? ' grouped' : '') });
+      var b = el('div', { 'class': 'msg ' + (own ? 'msg-owner' : 'msg-agent') });
+      if (!own && !grouped && opts.showSender !== false) b.appendChild(el('strong', {}, nameOf(m.from)));
+      b.appendChild(markdown(m.text || ''));
+      var foot = el('small', {}, fmt(m.at)); foot.appendChild(copyBtn(m.text || '')); b.appendChild(foot);
+      wrap.append(grouped ? el('span', { 'class': 'av av-gap', 'aria-hidden': 'true' }) : avatar(m.from), b);
+      list.appendChild(wrap); prevFrom = m.from;
+    }
+    // Incremental: when the new list only extends what is shown, append the new messages; otherwise rebuild.
     function render(msgs) {
-      var key = JSON.stringify(msgs); if (key === lastKey) return; lastKey = key;
+      var keys = msgs.map(keyOf);
+      if (loaded && keys.length === shown.length && keys.every(function (k, i) { return k === shown[i]; })) return;
       var stick = list.scrollTop + list.clientHeight >= list.scrollHeight - 30 || !loaded;
-      list.textContent = '';
+      var extend = loaded && keys.length > shown.length && shown.every(function (k, i) { return k === keys[i]; });
+      if (!extend) { list.textContent = ''; prevFrom = null; shown = []; }
       if (!msgs.length) list.appendChild(el('div', { 'class': 'empty' }, 'مفيش رسايل لسه. ابدأ المحادثة.'));
-      var prev = null;
-      msgs.forEach(function (m) {
-        if (m.from === 'system') { list.appendChild(el('div', { 'class': 'msg-sys' }, m.text || '')); prev = null; return; }
-        var own = m.from === 'owner', grouped = prev === m.from;
-        var wrap = el('div', { 'class': 'msg-row ' + (own ? 'mine' : 'theirs') + (grouped ? ' grouped' : '') });
-        var b = el('div', { 'class': 'msg ' + (own ? 'msg-owner' : 'msg-agent') });
-        if (!own && !grouped && opts.showSender !== false) b.appendChild(el('strong', {}, nameOf(m.from)));
-        b.appendChild(el('div', { 'class': 'msg-text' }, m.text || ''));
-        b.appendChild(el('small', {}, fmt(m.at)));
-        wrap.append(grouped ? el('span', { 'class': 'av av-gap', 'aria-hidden': 'true' }) : avatar(m.from), b);
-        list.appendChild(wrap); prev = m.from;
-      });
+      else { var e0 = list.querySelector('.empty'); if (e0) list.removeChild(e0); }
+      msgs.slice(shown.length).forEach(addMsg);
+      shown = keys;
       if (stick) list.scrollTop = list.scrollHeight;
       loaded = true;
       if (opts.onMessages) opts.onMessages(msgs);
@@ -89,6 +146,21 @@
           clearTimeout(fast); if (st.typing) fast = setTimeout(poll, 1500);
         }).catch(function () {});
     }
+    // Live stream (SSE). While it is connected, polling slows to a safety net; on any failure we fall back to the 5 s poll.
+    function setPoll(ms) { clearInterval(timer); if (active) timer = setInterval(poll, ms); }
+    function closeStream() { if (es) { try { es.close(); } catch (e) { /* ignore */ } es = null; } }
+    function openStream() {
+      closeStream();
+      if (!window.EventSource) return;
+      try { es = new EventSource('/api/chat/' + encodeURIComponent(channel) + '/stream'); } catch (e) { es = null; return; }
+      es.onopen = function () { setPoll(20000); };
+      es.addEventListener('chat', function (ev) {
+        if (!active) return;
+        var d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+        err.hidden = true; render(Array.isArray(d.messages) ? d.messages : []); status();
+      });
+      es.onerror = function () { setPoll(5000); };   // EventSource retries by itself; polling covers the gap
+    }
     function loginBtn() {
       if (typing.querySelector('button')) return;
       var b = document.createElement('button'); b.type = 'button'; b.textContent = 'تسجيل الدخول';
@@ -100,7 +172,7 @@
       if (voice && voice.active()) voice.stop();
       busy = true; btn.disabled = true;
       fetch('/api/chat/' + encodeURIComponent(channel), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }) })
-        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw (j.errors || [])[0] || 0; }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw j.error || (j.errors || [])[0] || 'السيرفر رد بخطأ (' + r.status + ')'; }); })
         .then(function () { ta.value = ''; err.hidden = true; poll(); })
         .catch(function (e) { err.hidden = false; err.textContent = typeof e === 'string' ? e : 'الرسالة ماتبعتتش. جرّب تاني.'; })
         .then(function () { busy = false; btn.disabled = false; });
@@ -110,8 +182,8 @@
     function setReadOnly(on) { form.hidden = on; if (on && voice) voice.stop(); }
     if (opts.readOnly) setReadOnly(true);
     return {
-      start: function () { active = true; loaded = false; lastKey = ''; poll(); clearInterval(timer); timer = setInterval(poll, 5000); },
-      stop: function () { active = false; clearTimeout(fast); fast = null; clearInterval(timer); timer = null; if (voice) voice.stop(); },
+      start: function () { active = true; loaded = false; shown = []; poll(); clearInterval(timer); timer = setInterval(poll, 5000); openStream(); },
+      stop: function () { active = false; clearTimeout(fast); fast = null; clearInterval(timer); timer = null; closeStream(); if (voice) voice.stop(); },
       setReadOnly: setReadOnly
     };
   }
@@ -134,8 +206,16 @@
   // manager chat tab: the single control point (natural language, the manager runs the actions)
   var msec = document.getElementById('tab-manager'), mh = null, ttimer = null;
   var STATUS = { open: 'لسه', doing: 'شغالين', done: 'خلصت' };
+  // A failed PATCH/DELETE shows the server's reason instead of silently reloading the old list.
+  function taskDone(r, te) {
+    if (r && r.ok) { te.hidden = true; return loadTasks(); }
+    var p = r ? r.json().catch(function () { return {}; }) : Promise.resolve({});
+    p.then(function (j) { te.hidden = false; te.textContent = (j && (j.error || (j.errors || [])[0])) || (r ? 'التعديل ماتمش (' + r.status + ')' : 'مش قادر أوصل للسيرفر'); loadTasks(); });
+  }
   function loadTasks() {
     var box = document.getElementById('mgrTasks'); if (!box) return;
+    var te = document.getElementById('mgrTaskErr');
+    if (!te) { te = el('div', { id: 'mgrTaskErr', 'class': 'chat-err', role: 'alert' }); te.hidden = true; box.parentNode.insertBefore(te, box); }
     fetch('/api/manager/tasks', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (l) {
       box.textContent = '';
       var open = l.filter(function (t) { return t.status !== 'done'; }).slice(-30).reverse();
@@ -147,13 +227,13 @@
         Object.keys(STATUS).forEach(function (k) { var o = el('option', { value: k }, STATUS[k]); if (k === t.status) o.selected = true; sel.append(o); });
         sel.onchange = function () {
           fetch('/api/manager/tasks/' + encodeURIComponent(t.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: sel.value }) })
-            .then(loadTasks, loadTasks);
+            .then(function (r) { return taskDone(r, te); }, function () { taskDone(null, te); });
         };
         it.append(sel);
         var x = el('button', { 'class': 'task-del', type: 'button', title: 'حذف' }, '✕');
         x.onclick = function () {
           if (x.textContent === '✕') { x.textContent = 'تأكيد الحذف؟'; setTimeout(function () { x.textContent = '✕'; }, 3000); return; }
-          fetch('/api/manager/tasks/' + encodeURIComponent(t.id), { method: 'DELETE' }).then(loadTasks, loadTasks);
+          fetch('/api/manager/tasks/' + encodeURIComponent(t.id), { method: 'DELETE' }).then(function (r) { return taskDone(r, te); }, function () { taskDone(null, te); });
         };
         it.append(x); box.append(it);
       });
