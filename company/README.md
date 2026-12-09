@@ -13,7 +13,7 @@
 | سجل الأحداث (سطر لكل مرحلة) | `projects/P-NNN/log.md` |
 | شغل كل موظف + حالته | `projects/P-NNN/<الموظف>/` + `stage.json` |
 | كود المنتج | `projects/P-NNN/workspace/` |
-| أسعارك | `company/pricing.json` (عدّلها قبل أول استخدام) |
+| أسعارك | `company/pricing.json` (عامة) + `company/pricing-internal.json` (سري: أقل سعر وتكاليف، finance بس). عدّلهم من تبويب الأسعار قبل أول استخدام |
 
 ## نقاط الموافقة (بتتوقف وتستنى ردك)
 1. أسئلة intake لو معلومة أساسية ناقصة (لحد 3).

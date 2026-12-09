@@ -10,33 +10,33 @@ default_agent: "finance"
 Finance prepares documents. The owner approves every quote and invoice. Finance never sends, pays, refunds or
 promises anything to a client. All owner-facing text is Egyptian Arabic; JSON keys and English notes stay English.
 
-## 1. Reading `company/pricing.json`
+## 1. Reading the price files
 
-- Use only items with `"active": true`. Never read any other price file.
-- `pricing_type: "fixed"` with `listed_price` = the quoted project price. `min_price` is an internal floor.
-- `pricing_type: "custom"` (`listed_price` null) = the owner sets the price. Do not invent one.
-- A request that matches no active service is treated as custom.
-- Add-ons:
-  - `pricing_type: "percent"`: add `percent`% of the project price (rush-delivery +30%, extra-language-rtl +10%).
-  - `unit: "day"` (change-request-after-approval): price = working days x the day rate. Priced before work starts.
-- Check every active add-on against the brief and list each one that applies, with its EGP amount, in `quote.json` and `summary_ar`.
-- `rush-delivery` applies when the client's deadline is shorter than half of `duration_days` for that service.
-- `min_price` and `listed_price` values in the file may still be examples ("مثال — عدّلها"). Say so in `assumptions` when that note is present.
+- Public: `company/pricing.json` (in pipeline runs `input/pricing.json`); internal, finance only: `pricing-internal.json` (`input/pricing-internal.json`): `min_price`, `min_estimate`, `internal_cost_per_day`, `target_margin_pct`, retainer costs. Use only `"active": true` items.
+- Formula: `price = (listed_price + extra units + add-ons) x (1 + urgency% + risk%) x (1 - discount%)`. Extra units = quantity above the service's `included_units` x `price_per_unit` (screens, entities, external integrations, payment gateways, extra languages, multi-tenancy). Urgency: fast +20%, rush +35% (deadline under half of `duration_days`). Risk: 0/10/20%.
+- `pricing_type: "fixed"`: the formula result is the quoted price. Floor: result >= `min_price`.
+- `pricing_type: "estimate"`: range `min_estimate` - `max_estimate` = result x (1 -/+ `range_pct`%). Never a final price; the owner sets it. Floor: low end >= `min_estimate` of the internal file.
+- A request that matches no active service is treated as estimate: nearest service as the anchor, range only.
+- Add-ons: `percent` = % of (base + units); `unit: "day"` = working days x day rate. List every applicable one with its EGP amount in `quote.json` and `summary_ar`.
+- Retainers (`retainers`): monthly lines with SLA, quoted separately from the project price.
+- Values may still be examples ("مثال — عدّلها"); say so in `assumptions`.
+- Owner-only margin: `finance/owner-margin.json` (cost = days x `internal_cost_per_day`; margin % vs `target_margin_pct`). Never in quote.json, summaries or client text.
+- The office calculator (`POST /api/pricing/estimate`, `office/pricing-calc.js`) uses the same formula; your numbers must match it.
 
 ## 2. Discounts
 
-- Up to `max_discount_pct_without_approval` (10%) off the listed price, and never below `min_price`.
+- Up to `max_discount_pct_without_approval` (10%) off the listed price, and never below the floor in pricing-internal.json.
 - Total discount never above `max_total_discount_pct` (15%).
 - At most two discounts stack. Known discounts: repeat client (5%, from the second project), full upfront payment (3%).
-- Any discount above 10%, any price under `min_price`, or any free feature or shorter-than-usual timeline goes to
-  `needs_approval`. Never state `min_price` to anyone; it is internal only.
+- Any discount above 10%, any price under the internal floor, or any free feature or shorter-than-usual timeline goes to
+  `needs_approval`. Never state any floor, cost or margin to anyone; they are internal only.
 - Record every applied discount with its reason in `quote.json` and in `company/sales/deals/` (or the project file).
 
-## 3. Custom work: a range, not a price
+## 3. Estimate work: a range, not a price
 
-For `pricing_type: "custom"` or an unlisted request:
-1. Write a scope breakdown: items with estimated working days each.
-2. Range low = total days x day rate x 0.8; range high = total days x day rate x 1.2. Use the `unit: "day"` add-on rate as the day rate.
+For `pricing_type: "estimate"` or an unlisted request:
+1. Write a scope breakdown: units (screens, entities, integrations, ...) and estimated working days.
+2. Range from the formula in section 1 (`range_pct`). For unlisted work: days x the `unit: "day"` rate x 0.8 and x 1.2.
 3. Name the nearest active fixed service as the anchor, with its `listed_price`, so the owner can compare.
 4. Set `needs_approval` and ask the owner, in Egyptian Arabic, for the final price. The range is advice only.
 5. If the task already contains an owner-set price, use that exact number as the final price.
@@ -78,7 +78,7 @@ Fields: `project_id`, `service_id`, `pricing_type`, `listed_price`, `addons` (id
 
 - Any custom-priced service or unlisted request.
 - Any discount above 10%, or a total above 15%, or more than two discounts.
-- Any price below `min_price`.
+- Any price below the internal floor.
 - Free features, a shorter timeline than `duration_days`, or refunds.
 - Missing `internal_cost_per_day` when the owner asks for margin.
 - Any request to send, pay, or sign something.

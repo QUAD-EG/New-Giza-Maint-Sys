@@ -41,8 +41,13 @@
       <div id="errors" class="errors" role="alert" hidden></div>
       <h3>التكلفة</h3><div id="cost"></div>
       <h3>الخدمات</h3><div id="services"></div>
+      <h3>وحدات التعقيد (سعر الوحدة الزيادة عن المشمول في الأساسي)</h3><div id="units"></div>
+      <h3>معاملات الاستعجال</h3><div id="urgency"></div>
+      <h3>معاملات المخاطرة</h3><div id="risk"></div>
       <h3>الإضافات</h3><div id="addons"></div>
+      <h3>باقات ما بعد التسليم (شهرياً)</h3><div id="retainers"></div>
       <h3>الخصم</h3><div id="discount"></div>
+      <h3>حاسبة تقدير سريعة</h3><div id="calc" class="calc"></div>
     </div>
   </section>
   <section id="tab-projects" role="tabpanel" data-title="المشاريع" aria-label="المشاريع" hidden>
@@ -121,6 +126,7 @@
 <script src="vendor/qrcode.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){});</script>
 <script src="heartbeat.js"></script>
+<script src="pricing-calc.js"></script>
 <script src="pricing.js"></script>
 <script src="projects.js"></script>
 <script src="plans.js"></script>

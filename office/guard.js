@@ -33,6 +33,8 @@ function check(call, env = process.env) {
   if (tool === 'Glob' && typeof inp.pattern === 'string' && (/(^|[\\/])\.\.([\\/]|$)/.test(inp.pattern) || /^([\\/~]|[A-Za-z]:)/.test(inp.pattern))) return 'glob pattern must be relative and stay inside the folder';
   const full = real(path.isAbsolute(target) ? target : path.resolve(cwd, target));
   if (deny.some((d) => inside(full, d))) return `${path.basename(full)} is off limits for this employee`;
+  // a search over a folder that contains a denied file would print its contents (Grep/Glob with any pattern)
+  if (tool === 'Glob' || tool === 'Grep') if (deny.some((d) => inside(d, full) && /pricing-internal|owner-margin/i.test(path.basename(d)))) return `${path.basename(full)} contains files that are off limits; search a narrower folder`;
   const roots = mode === 'write' ? writes : reads.concat(writes);
   if (!roots.some((r) => inside(full, r))) return `${mode} outside this employee's allowed folders`;
   return null;

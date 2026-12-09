@@ -222,3 +222,7 @@ section[hidden]{display:none!important}
 .msg-copy:hover,.msg-copy:focus-visible{opacity:1}
 .mt-item-wrap{position:relative;display:flex;align-items:stretch;gap:4px}
 .mt-item-wrap .mt-item{flex:1}
+.calc{background:#fff;border:1px solid #d5d9e0;border-radius:6px;padding:10px}
+.calc .total th{background:#eef3ff}
+.calc .owner{color:#5b3b00;background:#fff7e0;border:1px dashed #d9b44a;border-radius:6px;padding:6px 8px}
+.calc .bad-note{color:#a12626;font-weight:600}

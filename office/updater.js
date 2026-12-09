@@ -12,7 +12,7 @@ const REPO = 'AmrAdel181922/QUAD';
 const HOSTS = ['api.github.com', 'codeload.github.com', 'github.com'];
 const MAX_ZIP = 200 * 1024 * 1024; // compressed download cap
 const LIM = { entries: 20000, entry: 100 * 1024 * 1024, total: 500 * 1024 * 1024, ratio: 200 };
-const SKIP = [/^projects\//, /^office\/data\//, /^office\/node-runtime\//, /^company\/pricing\.json$/, /^\.git\//, /^\.gitignore$/];
+const SKIP = [/^projects\//, /^office\/data\//, /^office\/node-runtime\//, /^company\/pricing\.json$/, /^company\/pricing-internal\.json$/, /^\.git\//, /^\.gitignore$/];
 const REMOVED = ['.claude/skills/company', '.claude/skills/daily', '.claude/skills/hire', '.claude/skills/meeting'];
 
 function get(host, p, token, hops = 0) {
