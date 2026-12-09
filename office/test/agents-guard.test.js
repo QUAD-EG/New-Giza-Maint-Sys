@@ -67,7 +67,8 @@ test('guard: per-agent read/write boundaries, symlinks and deny list', () => {
   assert.ok(check({ tool_name: 'Glob', cwd: pd, tool_input: { pattern: '/etc/*' } }, env), 'absolute glob');
   assert.ok(check({ tool_name: 'Glob', cwd: pd, tool_input: { pattern: '~/*' } }, env));
   assert.strictEqual(check({ tool_name: 'Glob', cwd: pd, tool_input: { pattern: '**/*.md' } }, env), null);
-  assert.strictEqual(c('Bash', 'x'), null, 'other tools are not the guard\'s job');
+  assert.strictEqual(check({ tool_name: 'Bash', cwd: pd, tool_input: { command: 'npm test' } }, env), null, 'plain build commands pass');
+  assert.strictEqual(check({ tool_name: 'WebSearch', tool_input: {} }, env), null, 'other tools are not the guard\'s job');
   assert.ok(check({ tool_name: 'Read', tool_input: { file_path: pd } }, {}), 'fails closed without config');
   try { fs.symlinkSync(out, path.join(pd, 'sales', 'link'), 'junction'); assert.ok(c('Write', path.join(pd, 'sales', 'link', 'evil.txt')), 'symlink escape'); assert.ok(c('Read', path.join(pd, 'sales', 'link', 's.txt'))); } catch (e) { if (e.code !== 'EPERM') throw e; }
 });
