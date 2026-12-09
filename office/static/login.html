@@ -10,7 +10,9 @@ button{background:#6366f1;border-color:#6366f1;font-weight:600}#m{min-height:22p
 <script>
 document.getElementById('sh').onchange=function(){document.getElementById('p').type=this.checked?'text':'password'};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(function(){});
-document.getElementById('f').onsubmit=function(e){e.preventDefault();var m=document.getElementById('m');m.textContent='';
+document.getElementById('f').onsubmit=function(e){e.preventDefault();var m=document.getElementById('m'),btn=document.querySelector('#f button[type=submit]');m.textContent='';
+if(btn.disabled)return;btn.disabled=true;
+function done(){btn.disabled=false}
 fetch('/api/remote/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})})
-.then(function(r){return r.json().then(function(j){return[r.status,j]})}).then(function(a){if(a[0]===200)location.replace('/');else if(a[0]===429)m.textContent='محاولات كتير، استنى '+a[1].wait+' ثانية';else if(a[0]===401)m.textContent='كلمة السر غلط';else if(a[0]===403)m.textContent='الدخول من بره مقفول من المكتب';else m.textContent='خطأ في السيرفر ('+a[0]+')'}).catch(function(){m.textContent='مفيش اتصال'})};
+.then(function(r){return r.text().then(function(t){var j=null;try{j=JSON.parse(t)}catch(_){}return[r.status,j]})}).then(function(a){done();var j=a[1]||{};if(a[0]===200)location.replace('/');else if(a[0]===429)m.textContent='محاولات كتير، استنى '+(j.wait||'شوية')+' ثانية';else if(a[0]===401)m.textContent='كلمة السر غلط';else if(a[0]===403)m.textContent='الدخول من بره مقفول من المكتب';else if(a[1]===null)m.textContent='السيرفر مش متاح دلوقتي ('+a[0]+'). جرّب كمان شوية';else m.textContent='خطأ في السيرفر ('+a[0]+')'}).catch(function(){done();m.textContent='مفيش اتصال'})};
 </script></body></html>

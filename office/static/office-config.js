@@ -51,7 +51,7 @@ export const SIT_POSE = {
 };
 
 export const CAMERA = {
-  view3d: { pos: [12, 7.5, 19], tgt: [-1, 0.8, 0] },
+  view3d: { pos: [14, 8.5, 21.5], tgt: [0.5, 0.8, 0] },
   top: { pos: [0, 34, 0.01], tgt: [0, 0, 0] },
   fov: 45, minDist: 4, maxDist: 48, maxPolar: 1.48, bounds: 16, animMs: 800,
 };

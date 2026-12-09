@@ -140,7 +140,7 @@ button.mic.rec{background:#b91c1c;color:#fff;animation:micpulse 1.2s infinite}
 #tab-office3d{position:absolute;inset:0}
 .o3-bar{position:absolute;top:12px;inset-inline-start:14px;z-index:4;margin:0;background:#0f1420a8;backdrop-filter:blur(14px);border:1px solid #fff2;border-radius:999px;padding:4px 12px;color:#e5e7eb}
 .o3-bar button{background:transparent;color:#e5e7eb;border:0;font-size:18px;padding:0 6px}
-#brand{position:fixed;top:12px;inset-inline-end:16px;z-index:4;color:#e5e7eb;font-weight:700;letter-spacing:3px;display:flex;align-items:center;gap:8px;opacity:.85}
+#brand{position:fixed;top:12px;inset-inline-end:16px;z-index:4;color:#e5e7eb;font-weight:700;letter-spacing:3px;display:flex;align-items:center;gap:8px;background:#0f1420a8;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid #fff2;border-radius:999px;padding:4px 14px}
 #brand i{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#818cf8,#22d3ee)}
 #wins{position:fixed;inset:0;z-index:5;pointer-events:none}
 .win{position:fixed;pointer-events:auto;display:flex;flex-direction:column;background:var(--glass);backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5);border:1px solid #ffffff70;border-radius:18px;box-shadow:0 22px 60px #0006,0 2px 0 #fff8 inset;opacity:0;transform:translateY(24px) scale(.94);transform-origin:50% 100%;transition:opacity .2s ease,transform .22s cubic-bezier(.2,.9,.3,1);overflow:hidden}
