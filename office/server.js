@@ -455,7 +455,7 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     const { SAFE_SH, BAD_SH } = require('./shellrules.js');
     const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',' + SAFE_SH : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
     let denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
-    if (!secret) denied += ',Read(**/pricing-internal.json),Edit(**/pricing-internal.json),Write(**/pricing-internal.json)';
+    if (!secret) denied += ',Read(**/pricing-internal.json),Edit(**/pricing-internal.json)';
     const args = ['-p', '--model', MODELS.includes(model) ? model : 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
       '--permission-mode', 'dontAsk', '--strict-mcp-config',
       '--settings', guard ? guardSettings() : path.join(__dirname, 'chat-settings.json'), '--max-turns', String(maxTurns), '--output-format', json ? 'json' : 'text'];
@@ -483,7 +483,8 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
         return end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : ''), tokens: u });
       }
       if (code === 0 && out.trim()) return end({ ok: true, text: out.trim() });
-      end({ ok: false, err: 'claude exited with code ' + code + (errOut ? ': ' + errOut.trim() : '') });
+      const why = (errOut || out || '').trim().slice(0, 300);
+      end({ ok: false, err: 'claude exited with code ' + code + (why ? ': ' + why : '') });
     });
     child.stdin.end(prompt);
   });
