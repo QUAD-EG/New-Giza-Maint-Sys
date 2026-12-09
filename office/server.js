@@ -415,9 +415,8 @@ function runOnce(prompt, { tools = 'Read', timeoutMs = 120000, write = false, cw
     if (shell && gitshell.status().needed && !gitshell.bashPath()) {
       return Promise.resolve(gitshell.ensure()).then(() => (gitshell.bashPath() ? resolve(runOnce(prompt, { tools, timeoutMs, write, cwd, maxTurns, json, shell, web, model, guard })) : resolve({ ok: false, err: 'Git Bash مش جاهز: ' + (gitshell.status().error || 'بيتجهّز') })));
     }
-    const BAD_SH = ['git push', 'git remote', 'curl', 'wget', 'ssh', 'scp', 'sudo', 'rm -rf /', 'rm -rf ~', 'rmdir /s', 'del /s', 'format', 'shutdown', 'reg ', 'npm publish', 'npm -g', 'npm install -g', 'pip install --user', 'powershell', 'pwsh', 'git config', 'git credential', 'rm -rf', 'chmod', 'chown', 'nc', 'netcat', 'ftp', 'telnet', 'certutil', 'bitsadmin', 'cmdkey', 'schtasks', 'taskkill', 'kill', 'node -e', 'python -c', 'python3 -c'].map((c) => `Bash(${c}:*)`).join(',');
-    // Shell is an allowlist of build/test/inspection commands (cwd is the project folder); the denylist below is only a second layer.
-    const SAFE_SH = ['node', 'npm test', 'npm run', 'npm ci', 'npm install', 'python', 'python3', 'pytest', 'pip install', 'git status', 'git diff', 'git log', 'ls', 'dir', 'cat', 'type', 'echo', 'mkdir', 'cp', 'mv', 'pwd', 'head', 'tail', 'wc', 'grep', 'sort', 'test', 'cd'].map((c) => `Bash(${c}:*)`).join(',');
+    // Shell is an allowlist of build/test/inspection commands (cwd is the project folder); the denylist is only a second layer (office/shellrules.js).
+    const { SAFE_SH, BAD_SH } = require('./shellrules.js');
     const allowed = write ? 'Read,Write,Edit,Glob,Grep' + (shell ? ',' + SAFE_SH : '') + (web ? ',WebSearch,WebFetch' : '') : tools;
     const denied = write ? (shell ? 'PowerShell,NotebookEdit,Agent,Task,' + BAD_SH : 'Bash,PowerShell,NotebookEdit,Agent,Task') : 'Bash,PowerShell,Edit,Write,NotebookEdit,Agent,Task';
     const args = ['-p', '--model', MODELS.includes(model) ? model : 'haiku', '--allowedTools', allowed, '--disallowedTools', denied,
