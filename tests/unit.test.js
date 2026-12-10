@@ -1073,6 +1073,27 @@ async function ta(name, fn) {
   bkDb.close();
   fs.rmSync(BK_DIR, { recursive: true, force: true });
 
+  section('توافق السحابة ولينكس (Linux Chromium Locks & Cloud Packager)');
+  t('تنظيف أقفال Chromium يشمل lockfile وأقفال لينكس SingletonLock/Socket/Cookie', () => {
+    const tmpLockDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maint-wa-locks-'));
+    try {
+      const fakeSession = { userId: 99, client: { authStrategy: { userDataDir: tmpLockDir } } };
+      const locks = whatsapp.profileLocksOf(fakeSession);
+      assert.equal(locks.length, 4);
+      for (const p of locks) fs.writeFileSync(p, 'stale');
+      whatsapp.clearStaleLockBeforeLaunch(fakeSession);
+      for (const p of locks) assert.equal(whatsapp.lockExists(p), false, path.basename(p) + ' removed');
+    } finally {
+      fs.rmSync(tmpLockDir, { recursive: true, force: true });
+    }
+  });
+  t('src/cloud-setup.sh موجود وبصيغة أسطر LF صالحة لـ bash على لينكس', () => {
+    const sh = fs.readFileSync(path.join(__dirname, '..', 'src', 'cloud-setup.sh'), 'utf8');
+    assert.ok(sh.startsWith('#!/usr/bin/env bash\n'), 'ترويسة bash LF');
+    assert.ok(!sh.includes('\r\n'), 'بلا CRLF');
+    assert.ok(sh.includes('maint-system.service') && sh.includes('TRUST_PROXY'), 'خدمة systemd و TRUST_PROXY');
+  });
+
   console.log('\nالنتيجة: ' + pass + ' نجح / ' + fail + ' فشل');
   try { db.close(); } catch (_) {}
   for (const suffix of ['', '-wal', '-shm']) fs.rmSync(UNIT_DB + suffix, { force: true });

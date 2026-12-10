@@ -76,6 +76,15 @@ function lockFileOf(s) {
   return path.join(dir, 'lockfile');
 }
 
+function profileLocksOf(s) {
+  const dir = (s.client && s.client.authStrategy && s.client.authStrategy.userDataDir) || sessionDirForUser(s.userId);
+  return ['lockfile', 'SingletonLock', 'SingletonCookie', 'SingletonSocket'].map((name) => path.join(dir, name));
+}
+
+function lockExists(filePath) {
+  try { fs.lstatSync(filePath); return true; } catch (_) { return false; }
+}
+
 const sessions = new Map();
 
 function blankSession(id) {
@@ -212,18 +221,21 @@ async function waitForBrowserExit(proc, timeoutMs) {
 }
 
 async function clearProfileLock(s) {
-  const lock = lockFileOf(s);
-  for (let i = 0; i < 20 && fs.existsSync(lock); i++) await sleep(100);
-  try {
-    if (fs.existsSync(lock)) { fs.unlinkSync(lock); log('أزلت قفل متصفح ميت: ' + lock); }
-  } catch (e) { log('تعذر إزالة قفل المتصفح:', e.message); }
+  const locks = profileLocksOf(s);
+  for (let i = 0; i < 20 && locks.some(lockExists); i++) await sleep(100);
+  for (const lock of locks) {
+    try {
+      if (lockExists(lock)) { fs.unlinkSync(lock); log('أزلت قفل متصفح ميت: ' + lock); }
+    } catch (e) { log('تعذر إزالة قفل المتصفح:', e.message); }
+  }
 }
 
 function clearStaleLockBeforeLaunch(s) {
-  const lock = lockFileOf(s);
-  try {
-    if (fs.existsSync(lock)) { fs.unlinkSync(lock); log('أزلت قفل متصفح قديم قبل التهيئة: ' + lock); }
-  } catch (e) { log('تعذر إزالة قفل المتصفح:', e.message); }
+  for (const lock of profileLocksOf(s)) {
+    try {
+      if (lockExists(lock)) { fs.unlinkSync(lock); log('أزلت قفل متصفح قديم قبل التهيئة: ' + lock); }
+    } catch (e) { log('تعذر إزالة قفل المتصفح:', e.message); }
+  }
 }
 
 async function cleanupClient(s) {
@@ -543,6 +555,11 @@ async function initNow(s, internal = false) {
     'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/google-chrome',
   ];
   if (!chrome || !fs.existsSync(chrome)) chrome = fallbacks.find((p) => fs.existsSync(p)) || '';
   if (chrome) { puppeteer.executablePath = chrome; }
@@ -797,5 +814,6 @@ module.exports = {
   recordQr, noteAuthEvent, buildMessage, buildPurchaseMessage,
   clientIdForUser, sessionPathForUser, sessionDirForUser,
   qrFileForUser, queueFileForUser, groupNameForRole, uid,
+  profileLocksOf, lockExists, clearStaleLockBeforeLaunch,
   sanitizeQueueText, normalizeQueue, computeReconnectDelay, QUEUE_MAX, QUEUE_TTL_MS,
 };

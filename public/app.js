@@ -23,6 +23,8 @@ let waQrStatusTimer = null; // مؤقت قراءة حدث authenticated/ready أ
 let waQrCountdownTimer = null;
 let waQrBlobUrl = null;
 let waQrNextAt = 0;
+let eqScannerTimer = null;
+let eqScannerStream = null;
 let mobileLanUrl = ''; // عنوان الوصول من الموبايل (يُجلب من /api/network-info أو من hostname الحالي)
 let waGroup = ''; // جروب واتساب حساب المستخدم الحالي — يُقرأ من /api/settings عند كل رسم
 const WA_GROUP_TEAM = 'جروب صيانه الجولف 🛠️🧰';
@@ -171,8 +173,109 @@ document.addEventListener('invalid', (e) => {
   if (el && typeof el.setCustomValidity === 'function') el.setCustomValidity('');
 }, true));
 
+function stopEquipmentQrScanner() {
+  if (eqScannerTimer) { clearInterval(eqScannerTimer); eqScannerTimer = null; }
+  if (eqScannerStream) {
+    try { eqScannerStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+    eqScannerStream = null;
+  }
+}
+
+function extractEquipmentToken(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    const eParam = u.searchParams.get('e');
+    if (eParam) return eParam.trim();
+  } catch (_) {}
+  const m = /[?&]e=([^&#\s]+)/i.exec(s);
+  if (m) {
+    try { return decodeURIComponent(m[1]).trim(); } catch (_) { return m[1].trim(); }
+  }
+  if (/^[0-9a-f]{16,128}$/i.test(s)) return s;
+  return '';
+}
+
+async function openEquipmentQrScanner() {
+  stopEquipmentQrScanner();
+  const hasDetector = typeof window.BarcodeDetector === 'function';
+  const hasCam = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  modal('<h3>📷 مسح باركود QR للمعدة</h3>' +
+    '<p class="hint">وجّه كاميرا الموبايل نحو ملصق QR الموجود على المعدة لفتح صفحة بلاغ العطل الخاصة بها وبفرعها فوراً.</p>' +
+    (hasDetector && hasCam
+      ? '<div style="margin:10px 0;text-align:center"><video id="eqQrVideo" autoplay playsinline muted style="width:100%;max-height:300px;border-radius:10px;background:#0f172a"></video></div>'
+      : '') +
+    '<div id="eqQrScanStatus" class="hint" style="margin-top:8px">' +
+      (hasDetector && hasCam ? 'جارٍ تشغيل الكاميرا…' : 'متصفح هذا الجهاز لا يدعم المسح المباشر داخل الصفحة — افتح تطبيق كاميرا الموبايل العادي وامسح ملصق QR مباشرةً، أو اختر صورة الملصق أدناه:') +
+    '</div>' +
+    (hasDetector ? '<div class="field" style="margin-top:10px"><label>أو التقط/اختر صورة ملصق QR</label><input type="file" id="eqQrFile" accept="image/*" capture="environment"></div>' : '') +
+    '<div class="actions"><button type="button" class="btn ghost" data-act="close-modal">إغلاق</button></div>');
+
+  const statusEl = () => document.getElementById('eqQrScanStatus');
+  const onDecoded = (rawVal) => {
+    const tok = extractEquipmentToken(rawVal);
+    if (!tok) {
+      if (statusEl()) statusEl().innerHTML = '<div class="alert warn">تم رصد رمز QR ولكن لا يخص معدة في النظام.</div>';
+      return false;
+    }
+    closeModal();
+    go('/t/new?e=' + encodeURIComponent(tok));
+    return true;
+  };
+
+  if (hasDetector) {
+    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+    const fileInput = document.getElementById('eqQrFile');
+    if (fileInput) {
+      fileInput.onchange = async () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        try {
+          const bmp = await createImageBitmap(f);
+          const codes = await detector.detect(bmp);
+          if (!codes.length) {
+            if (statusEl()) statusEl().innerHTML = '<div class="alert warn">لم يتم العثور على رمز QR واضح في الصورة — قرّب الكاميرا وحاول مرة أخرى.</div>';
+            return;
+          }
+          onDecoded(codes[0].rawValue);
+        } catch (err) {
+          if (statusEl()) statusEl().innerHTML = '<div class="alert err">تعذر قراءة الصورة: ' + h(err.message) + '</div>';
+        }
+      };
+    }
+
+    if (hasCam) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        const video = document.getElementById('eqQrVideo');
+        if (!video) { stream.getTracks().forEach((t) => t.stop()); return; }
+        eqScannerStream = stream;
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+        if (statusEl()) statusEl().textContent = 'الكاميرا جاهزة — وجّهها نحو ملصق QR على المعدة…';
+        let busy = false;
+        eqScannerTimer = setInterval(async () => {
+          if (busy || !video || video.readyState < 2) return;
+          busy = true;
+          try {
+            const codes = await detector.detect(video);
+            if (codes && codes.length && codes[0].rawValue) onDecoded(codes[0].rawValue);
+          } catch (_) {}
+          finally { busy = false; }
+        }, 220);
+      } catch (err) {
+        if (statusEl()) {
+          statusEl().innerHTML = '<div class="alert warn">تعذر فتح الكاميرا (' + h(err && err.message ? err.message : 'تأكد من السماح بإذن الكاميرا') + '). يمكنك مسح الملصق مباشرةً من تطبيق كاميرا الموبايل.</div>';
+        }
+      }
+    }
+  }
+}
+
 function closeModal() {
-  // إغلاق أي مودال يوقف مؤقتات QR ويحرر رابط blob القديم — لا صورة قديمة في الذاكرة.
+  // إغلاق أي مودال يوقف مؤقتات QR والكاميرا ويحرر رابط blob القديم — لا صورة قديمة في الذاكرة.
+  stopEquipmentQrScanner();
   if (waQrRefreshTimer) { clearInterval(waQrRefreshTimer); waQrRefreshTimer = null; }
   if (waQrStatusTimer) { clearInterval(waQrStatusTimer); waQrStatusTimer = null; }
   if (waQrCountdownTimer) { clearInterval(waQrCountdownTimer); waQrCountdownTimer = null; }
@@ -279,7 +382,7 @@ function renderLogin() {
     '<div class="logo"><img src="/logo.png" alt="شعار"></div>' +
     '<h1>نيوجيزه — نظام الصيانة</h1>' +
     '<p class="sub">تسجيل الدخول لحسابك</p>' +
-    (tokenE ? '<div class="alert warn">سجّل الدخول أولاً لإرسال البلاغ من ملصق QR</div>' : '') +
+    (tokenE ? '<div class="alert warn" id="loginQrBanner">سجّل الدخول أولاً لإرسال البلاغ من ملصق QR</div>' : '') +
     '<form data-form="login">' +
     '<div class="field"><label>اسم المستخدم</label><input name="username" autocomplete="username" required></div>' +
     '<div class="field"><label>الرقم السري</label><input name="pin" type="password" autocomplete="current-password" required></div>' +
@@ -289,6 +392,18 @@ function renderLogin() {
     // M1: لا تُعرض أسماء المستخدمين أو كلمات المرور في صفحة الدخول في أي وضع (demo أو إنتاج)
     (demo ? '<p class="hint" style="margin-top:14px">النسخة التجريبية — أي بيانات تُدخل هنا لا تؤثر على النظام الحقيقي.</p>' : '') +
     '</div></div>';
+
+  if (tokenE) {
+    api('/api/public/equipment/' + encodeURIComponent(tokenE)).then((info) => {
+      const eq = info && info.equipment;
+      const banner = document.getElementById('loginQrBanner');
+      if (eq && banner) {
+        banner.innerHTML = '🔧 بلاغ صيانة لمعدة: <b>' + h(eq.name) + '</b> — الفرع: <b>' + h(eq.branch_name) + '</b>' +
+          (eq.location ? ' (' + h(eq.location) + ')' : '') +
+          '<div class="small" style="margin-top:4px">سجّل دخولك بحسابك لفتح نموذج البلاغ لهذه المعدة مباشرةً.</div>';
+      }
+    }).catch(() => {});
+  }
 
   const form = $('[data-form="login"]');
   form.onsubmit = async (e) => {
@@ -301,6 +416,10 @@ function renderLogin() {
       me = d.user;
       resetWaSessionState(); // بداية جلسة حساب جديد: لا حالة ولا QR من حساب آخر
       notify('أهلاً بك يا ' + (me.full_name || me.name));
+      if (tokenE && location.pathname !== '/t/new') {
+        history.replaceState({}, '', PUBLIC_PATH + '/t/new?e=' + encodeURIComponent(tokenE));
+        params = new URLSearchParams(location.search);
+      }
       if (!me.profile_complete) { render(); return; }
       if (tokenE) go('/t/new?e=' + encodeURIComponent(tokenE));
       else render();
@@ -426,33 +545,66 @@ async function renderPublicNew(seq) {
   const eqToken = params.get('e');
   if (!me) { renderLogin(); return; }
   if (!me.profile_complete) { renderProfileSetup(); return; }
+  if (me.role === 'expenses_manager') {
+    app.innerHTML = '<div class="public-wrap"><div class="card">' +
+      publicHead('بلاغ صيانة جديد', '') +
+      '<div class="alert warn">حساب إدارة المصروفات مخصص لتقارير الجرد فقط. سجّل الخروج وادخل بحساب موظف الفرع لتسجيل البلاغ.</div>' +
+      '<button class="btn block" data-act="logout">🚪 تسجيل الخروج لتبديل الحساب</button></div></div>';
+    return;
+  }
   let equipment = null;
   if (eqToken) {
     try { const d = await api('/api/public/equipment/' + encodeURIComponent(eqToken)); equipment = d.equipment; }
-    catch (err) { app.innerHTML = '<div class="public-wrap"><div class="alert err">' + h(err.message) + '</div></div>'; return; }
+    catch (err) {
+      app.innerHTML = '<div class="public-wrap"><div class="card"><div class="alert err">' + h(err.message) + '</div>' +
+        '<a class="btn ghost" data-nav href="' + href('/?page=new-request') + '">اختيار المعدة يدوياً</a></div></div>';
+      return;
+    }
   }
   if (seq !== renderSeq) return;
+  // لو فُتح /t/new بدون باركود معدة، نحوّله لواجهة البلاغ الجديد الكاملة
+  if (!eqToken) { return renderNewRequest(seq); }
   // المعدة العامة أو المعدة التي فُقد فرعها لا تحمل branch_id — يجب اختيار الفرع يدوياً
   const needsBranch = !equipment || equipment.branch_id == null;
   const branchHint = !equipment ? '' : (equipment.branch_name === 'N/A'
     ? '<div class="hint">الفرع الأصلي محذوف — اختر الفرع</div>'
     : '<div class="hint">معدة عامة — اختر الفرع</div>');
-  const branchField = '<div class="field"><label>الفرع</label><select name="branch_id" id="pubBranch" required><option value="">اختر الفرع</option></select>' + branchHint + '</div>';
+  const branchField = '<div class="field"><label>الفرع *</label><select name="branch_id" id="pubBranch" required><option value="">اختر الفرع</option></select>' + branchHint + '</div>';
+  const homePage = me.role === 'manager' ? 'dashboard' : (me.role === 'requester' ? 'my-tickets' : 'tickets');
+  const lockedSummary = equipment
+    ? '<div class="grid cols-2" style="margin-bottom:10px">' +
+        (needsBranch ? '' : '<div class="field"><label>الفرع (محدد تلقائياً من QR)</label><div class="readonly-code">' + h(equipment.branch_name) + '</div></div>') +
+        '<div class="field"><label>المعدة (محددة تلقائياً من QR)</label><div class="readonly-code">' + h(equipment.name) + (equipment.asset_code ? ' — <span dir="ltr">' + h(equipment.asset_code) + '</span>' : '') + '</div></div>' +
+      '</div>'
+    : '';
   app.innerHTML = '<div class="public-wrap"><div class="card">' +
-    publicHead('بلاغ صيانة جديد', 'اشرح العطل بأكبر قدر من الدقة') +
-    (equipment ? '<div class="equip-chip"><div class="name">' + h(equipment.name) + '</div>' +
-      '<div class="meta">' + h(equipment.branch_name) + ' · ' + h(equipment.location || '-') + ' · ' + h(equipment.asset_code || '') + '</div></div>'
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
+      '<a class="btn ghost small" data-nav href="' + href('/?page=' + homePage) + '">🏠 الرئيسية / طلباتي</a>' +
+      '<span class="small muted">👤 ' + h(me.full_name || me.name) + '</span>' +
+    '</div>' +
+    publicHead('بلاغ عطل جديد للمعدة', equipment ? ('تم التعرف على المعدة والفرع تلقائياً من رمز QR') : 'اشرح العطل بأكبر قدر من الدقة') +
+    (equipment ? '<div class="equip-chip"><div class="name">🖥️ ' + h(equipment.name) + '</div>' +
+      '<div class="meta">📍 الفرع: <b>' + h(equipment.branch_name) + '</b> · المكان: ' + h(equipment.location || '-') + ' · الكود: <span dir="ltr">' + h(equipment.asset_code || '-') + '</span></div></div>'
       : '<div class="alert warn">لم يتم تحديد معدة — اختر "مشكلة عامة" وحدد السبب والفرع.</div>') +
     '<form data-form="ticket">' +
     (equipment ? '<input type="hidden" name="token" value="' + h(eqToken) + '">' :
       '<div class="field"><label>نوع الطلب</label><select name="general_cause" required><option value="">اختر سبب المشكلة</option>' +
       ['مشكلة في المطبخ', 'مشكلة في الكهرباء', 'مشكلة في المياه', 'مشكلة في التكييف', 'أخرى'].map((x) => '<option>' + h(x) + '</option>').join('') +
       '</select></div>') +
+    lockedSummary +
     (needsBranch ? branchField : '') +
-    '<div class="field"><label>وصف العطل</label><textarea name="symptoms" maxlength="100" required placeholder="مثال: الماكينة لا تبرد وتصدر صوت طنين"></textarea></div>' +
-    '<button class="btn block" type="submit">إرسال البلاغ</button></form><div id="ticketFormErr"></div>' +
+    '<div class="field"><label>وصف العطل (100 حرف كحد أقصى) *</label>' +
+    '<textarea name="symptoms" id="pubSymptoms" maxlength="100" required placeholder="مثال: ماكينة القهوة لا تسخّن المياه وتصدر صوت طنين"></textarea>' +
+    '<div class="hint" style="text-align:left"><span id="pubCount">0</span> حرف / 100</div></div>' +
+    '<div class="field"><label>نوع الصيانة *</label><select name="maintenance_type" required>' +
+    '<option value="دورية" selected>دورية</option><option value="طارئة">طارئة</option></select>' +
+    '<div class="hint">اختر «طارئة» للأعطال التي توقف التشغيل وتحتاج تدخلاً فورياً.</div></div>' +
+    '<button class="btn block" type="submit">📨 إرسال بلاغ العطل</button></form><div id="ticketFormErr"></div>' +
     '<p class="hint" style="margin-top:12px">عند الإرسال ستحصل على رابط لتتبع الطلب ورابط لتأكيد اتمام الصيانة.</p>' +
     '</div></div>';
+  const pubSym = document.getElementById('pubSymptoms');
+  const pubCnt = document.getElementById('pubCount');
+  if (pubSym && pubCnt) pubSym.oninput = () => { pubCnt.textContent = String(pubSym.value.length); };
   if (needsBranch) {
     try {
       const d = await api('/api/public/branches');
@@ -464,7 +616,10 @@ async function renderPublicNew(seq) {
   const form = $('[data-form="ticket"]');
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { symptoms: fv(form, 'symptoms') };
+    const body = {
+      symptoms: fv(form, 'symptoms'),
+      maintenance_type: fv(form, 'maintenance_type') || 'دورية',
+    };
     if (equipment) {
       body.token = eqToken;
       if (equipment.branch_id == null) body.branch_id = fv(form, 'branch_id');
@@ -778,9 +933,10 @@ async function renderTicketDetail(seq) {
 async function renderNewRequest(seq) {
   if (seq !== renderSeq) return;
   const mode = window.__newReqMode || 'equipment';
-  const tabs = '<div class="row" style="justify-content:center;margin-bottom:16px">' +
-    '<button class="btn ' + (mode === 'equipment' ? '' : 'ghost') + '" data-act="req-mode" data-mode="equipment">🖥️ معدة</button>' +
-    '<button class="btn ' + (mode === 'general' ? '' : 'ghost') + '" data-act="req-mode" data-mode="general">⚡ مشكلة عامة</button></div>';
+  const tabs = '<div class="row" style="justify-content:center;margin-bottom:16px;flex-wrap:wrap">' +
+    '<button type="button" class="btn green" data-act="scan-eq-qr">📷 مسح QR المعدة</button>' +
+    '<button type="button" class="btn ' + (mode === 'equipment' ? '' : 'ghost') + '" data-act="req-mode" data-mode="equipment">🖥️ معدة</button>' +
+    '<button type="button" class="btn ' + (mode === 'general' ? '' : 'ghost') + '" data-act="req-mode" data-mode="general">⚡ مشكلة عامة</button></div>';
 
   const firstLabel = mode === 'equipment' ? 'المعدة *' : 'سبب المشكلة *';
   const firstId = mode === 'equipment' ? 'reqEquip' : 'reqCause';
@@ -2114,6 +2270,7 @@ async function handleAction(act, el) {
         '<div class="actions"><button class="btn" type="submit">بحث</button><button type="button" class="btn ghost" data-act="close-modal">إلغاء</button></div></form>');
       return;
     }
+    case 'scan-eq-qr': return openEquipmentQrScanner();
     case 'assign': await api('/api/tickets/' + id + '/assign', { method: 'POST', body: {} }); notify('تم إسناد الطلب'); render(); return;
     case 'manager-start': {
       // A1: لا إسناد تلقائي — المدير/المشرف يختار المسؤول من القائمة قبل المتابعة

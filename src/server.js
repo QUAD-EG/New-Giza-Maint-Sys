@@ -59,7 +59,7 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   // لا HSTS: الشبكة الداخلية تستخدم شهادة CA خاصة (انظر README — قسم HTTPS)
   // ردود الـ API تحوي بيانات خاصة بالمستخدم: لا تخزين مؤقت في المتصفح/الوسطاء
@@ -2188,18 +2188,41 @@ if (httpsCfg.enabled) {
   }
 }
 
+// هل الرابط يحوي اسم نطاق DNS حقيقي (وليس IP أو localhost أو اسم الجهاز المحلي)؟
+function isCustomDnsUrl(raw, hostname) {
+  const s = String(raw || '').trim();
+  if (!s) return false;
+  let u;
+  try { u = new URL(s); } catch (_) { return false; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+  const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h || autocert.isIPv4(h) || h.includes(':')) return false;
+  const localName = String(hostname || '').toLowerCase();
+  return h !== 'localhost' && h !== localName;
+}
+
 // base_url: الروابط في QR والتتبع يجب أن تشير إلى عنوان IP الحالي للسيرفر وبالبروتوكول والمنفذ الصحيحين.
-// وضع demo لا يُلمس. اسم DNS يضبطه المالك عمداً لا يُغيَّر.
+// وضع demo لا يُلمس. اسم DNS يضبطه المالك عمداً لا يُغيَّر. وعند الترحيل للسحابة بضبط BASE_URL على نطاق DNS
+// حقيقي بينما القاعدة تحوي عنوان LAN IP قديم، يُعتمد نطاق BASE_URL تلقائياً.
 function applyBaseUrlAtStartup() {
   if (config.demo) return;
+  const hostname = os.hostname();
+  const current = getSetting('base_url', '');
+  const envBase = String(process.env.BASE_URL || '').trim().replace(/\/$/, '');
+  if (isCustomDnsUrl(envBase, hostname) && !isCustomDnsUrl(current, hostname)) {
+    setSettingValue('base_url', envBase);
+    config.baseUrl = envBase;
+    console.log(`[إعداد] تم ضبط عنوان الموقع (base_url) من BASE_URL إلى ${envBase}`);
+    return;
+  }
   const decided = autocert.decideBaseUrl({
-    current: getSetting('base_url', ''),
+    current,
     primaryIp: (config.autoHttps && config.autoHttps.primaryIp) || '',
     httpsOn: httpsCfg.enabled,
     httpsPort: httpsCfg.port,
     plainPort: config.port,
     localIps: ['127.0.0.1', ...lanAddresses()],
-    hostname: os.hostname(),
+    hostname,
     demo: config.demo,
   });
   if (decided) {
