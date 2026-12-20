@@ -331,7 +331,7 @@ function requireRole(...roles) {
 
 // الأدوار المسموحة بكارت الواتساب: كل الحسابات عدا «إدارة المصروفات».
 // القائمة البيضاء أدناه تمنع expenses_manager أيضاً؛ تكرارها هنا دفاع في العمق.
-const WHATSAPP_ROLES = ['manager', 'technician', 'supervisor', 'requester'];
+const WHATSAPP_ROLES = ['manager'];
 
 // S23: كل مسار يعرض حالة جلسة المستخدم الحالي فقط — لا حالة مشتركة ولا جلسة غيره.
 // مسار الجلسة المحلي لا يُرسل لغير المدير (تقليل تسريب مسارات السيرفر).
@@ -349,7 +349,7 @@ function waRecipients(roles, extraUserId, extraRole) {
   for (const u of rows) {
     if (roles.includes(u.role)) out.set(String(u.id), { id: u.id, role: u.role });
   }
-  if (extraUserId && config.roles.includes(extraRole) && extraRole !== config.expensesManagerRole) {
+  if (extraUserId && WHATSAPP_ROLES.includes(extraRole)) {
     out.set(String(extraUserId), { id: extraUserId, role: extraRole });
   }
   return [...out.values()];
@@ -746,7 +746,7 @@ app.get('/api/public/tickets/track/:code', (req, res) => {
 });
 
 /* ---------------- لوحة التحكم ---------------- */
-app.get('/api/dashboard', requireRole('manager'), (req, res) => {
+app.get('/api/dashboard', requireRole('manager', 'ops_manager', 'ops_supervisor'), (req, res) => {
   const byStatus = db.prepare(`
     SELECT CASE
       WHEN status IN ('new','assigned','in_progress') THEN 'new'
@@ -763,7 +763,7 @@ app.get('/api/dashboard', requireRole('manager'), (req, res) => {
     FROM tickets t JOIN branches b ON b.id=t.branch_id LEFT JOIN equipment e ON e.id=t.equipment_id
     ORDER BY t.id DESC LIMIT 6
   `).all();
-  const purchasePending = db.prepare(`
+  const purchasePending = req.session.user.role === 'ops_supervisor' ? [] : db.prepare(`
     SELECT pr.id, pr.name, pr.qty, pr.status, pr.part_no,
            t.code AS ticket_code, COALESCE(b.name, 'مخزن') AS branch_name
     FROM purchase_requests pr
@@ -786,7 +786,7 @@ app.get('/api/dashboard', requireRole('manager'), (req, res) => {
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const parseDbTime = (s) => s ? Date.parse(String(s).replace(' ', 'T') + 'Z') : null;
 
-app.get('/api/stats/maintenance', requireRole('manager'), (req, res) => {
+app.get('/api/stats/maintenance', requireRole('manager', 'ops_manager'), (req, res) => {
   const plannedHours = Math.max(1, Number(getSetting('oee_planned_hours', 15)) || 15);
   const daysPerMonth = Math.max(1, Number(getSetting('oee_days_per_month', 30)) || 30);
   const branchCount = Math.max(1, db.prepare('SELECT COUNT(*) AS n FROM branches').get().n);
@@ -875,14 +875,14 @@ app.get('/api/stats/maintenance', requireRole('manager'), (req, res) => {
 });
 
 /* ---------------- التذاكر ---------------- */
-app.get('/api/tickets', requireRole('manager', 'technician', 'supervisor'), (req, res) => {
+app.get('/api/tickets', requireRole('manager', 'technician', 'supervisor', 'ops_manager', 'ops_supervisor'), (req, res) => {
   const { status, branch, mine, month, year } = req.query;
   const role = req.session.user.role;
-  if (['technician', 'supervisor'].includes(role) && ['confirmed', 'false_alarm'].includes(status))
+  if (['technician', 'supervisor', 'ops_manager', 'ops_supervisor'].includes(role) && ['confirmed', 'false_alarm'].includes(status))
     return fail(res, 403, 'غير مسموح لك بعرض هذه الحالة');
   const where = []; const args = [];
   // S6: المنع لا يتجاوز فلتر status=all — استبعاد صريح في الاستعلام
-  if (['technician', 'supervisor'].includes(role)) where.push("t.status NOT IN ('confirmed','false_alarm')");
+  if (['technician', 'supervisor', 'ops_manager', 'ops_supervisor'].includes(role)) where.push("t.status NOT IN ('confirmed','false_alarm')");
   if (status === 'new') { where.push("t.status IN ('new','assigned','in_progress')"); }
   else if (status === 'confirmed') { where.push("t.status IN ('pending_confirmation','confirmed')"); }
   else if (status && status !== 'all') { where.push('t.status = ?'); args.push(status); }
@@ -902,7 +902,7 @@ app.get('/api/tickets', requireRole('manager', 'technician', 'supervisor'), (req
   ok(res, { tickets: db.prepare(sql).all(...args) });
 });
 
-app.get('/api/tickets/:id', requireRole('manager', 'technician', 'supervisor'), (req, res) => {
+app.get('/api/tickets/:id', requireRole('manager', 'technician', 'supervisor', 'ops_manager', 'ops_supervisor'), (req, res) => {
   // F1: بيانات التأكيد/المتابعة/هاتف مقدم الطلب للمدير فقط.
   const t = fullTicket(req.params.id, req.session.user.role === 'manager');
   if (!t) return fail(res, 404, 'الطلب غير موجود');
@@ -1125,7 +1125,7 @@ app.post('/api/tickets/:id/false-alarm', requireRole('manager', 'technician', 's
 }));
 
 /* ---------------- طلبات الشراء ---------------- */
-app.get('/api/purchase-requests', requireRole('manager', 'supervisor'), (req, res) => {
+app.get('/api/purchase-requests', requireRole('manager', 'supervisor', 'ops_manager'), (req, res) => {
   const status = req.query.status || 'all';
   const where = status !== 'all' ? 'WHERE pr.status = ?' : '';
   const args = status !== 'all' ? [status] : [];
@@ -1902,11 +1902,15 @@ app.get('/api/equipment/:id/qr.png', requireRole('manager'), async (req, res) =>
 });
 
 /* ---------------- المستخدمون ---------------- */
-app.get('/api/users', requireRole('manager'), (req, res) => {
+// مدير العمليات يدير هذه الأدوار فقط؛ المدير يدير الكل
+const OPS_MANAGEABLE_ROLES = ['ops_manager', 'ops_supervisor', 'requester', 'expenses_manager'];
+const canManageRole = (req, role) => req.session.user.role === 'manager'
+  || (req.session.user.role === 'ops_supervisor' ? role === 'requester' : OPS_MANAGEABLE_ROLES.includes(role));
+app.get('/api/users', requireRole('manager', 'ops_manager', 'ops_supervisor'), (req, res) => {
   ok(res, { users: db.prepare(`
     SELECT u.id, u.name, u.username, u.role, u.branch_id, u.active, b.name AS branch_name
     FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id
-  `).all() });
+  `).all().filter((u) => canManageRole(req, u.role)) });
 });
 
 // S10: قائمة قابلة للإسناد للمشرف أيضاً — حقول غير حساسة فقط، بلا pin/هاتف/فرع
@@ -1917,9 +1921,10 @@ app.get('/api/users/assignable', requireRole('manager', 'supervisor'), (req, res
     ORDER BY role, name
   `).all() });
 });
-app.post('/api/users', requireRole('manager'), (req, res) => {
+app.post('/api/users', requireRole('manager', 'ops_manager', 'ops_supervisor'), (req, res) => {
   const b = req.body || {};
   if (!b.name || !b.username || !b.pin || !b.role) return fail(res, 400, 'كل الحقول مطلوبة');
+  if (!canManageRole(req, b.role)) return fail(res, 403, 'ليست لديك صلاحية');
   const pin = validPin(b.pin, res);
   if (pin === null) return;
   if (!ROLES.includes(b.role)) return fail(res, 400, 'دور غير صالح');
@@ -1936,14 +1941,15 @@ app.post('/api/users', requireRole('manager'), (req, res) => {
     ok(res, { id: r.lastInsertRowid, whatsapp_group: config.defaultGroupForRole(b.role) });
   } catch (e) { fail(res, 400, 'اسم المستخدم مستخدم بالفعل'); }
 });
-app.put('/api/users/:id', requireRole('manager'), (req, res) => {
+app.put('/api/users/:id', requireRole('manager', 'ops_manager', 'ops_supervisor'), (req, res) => {
   const b = req.body || {};
   const target = db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
   if (!target) return fail(res, 404, 'المستخدم غير موجود');
   // S20: احتفظ بالقيم الغائبة، وامنع تخفيض دور المدير الحالي أو تعطيله
   const role = b.role === undefined ? target.role : b.role;
   const active = b.active === undefined ? target.active : (b.active ? 1 : 0);
-  if (Number(req.params.id) === req.session.user.id && (role !== 'manager' || !active))
+  if (!canManageRole(req, target.role) || !canManageRole(req, role)) return fail(res, 403, 'ليست لديك صلاحية');
+  if (Number(req.params.id) === req.session.user.id && (role !== req.session.user.role || !active))
     return fail(res, 400, 'لا يمكنك تخفيض دورك أو تعطيل حسابك');
   if (!ROLES.includes(role)) return fail(res, 400, 'دور غير صالح');
   const name = b.name === undefined ? target.name : String(b.name).trim();
@@ -1963,13 +1969,15 @@ app.put('/api/users/:id', requireRole('manager'), (req, res) => {
   // S1: تغيير الرقم السري إبطال فوري لجلسات الجهاز الآخر؛ تغيير الدور/التعطيل يُقرآن من DB في كل طلب
   if (pin !== null) destroyUserSessions(target.id, req.sessionID);
   // إدارة المصروفات بلا واتساب، والمستخدم المعطّل لا يرسل — أغلق جلسته فوراً
-  if (role === 'expenses_manager' || !active) whatsapp.stopUser(target.id);
+  if (!WHATSAPP_ROLES.includes(role) || !active) whatsapp.stopUser(target.id);
   ok(res);
 });
-app.delete('/api/users/:id', requireRole('manager'), (req, res) => {
+app.delete('/api/users/:id', requireRole('manager', 'ops_manager', 'ops_supervisor'), (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'معرف المستخدم غير صالح');
   if (id === req.session.user.id) return fail(res, 400, 'لا يمكنك حذف نفسك');
+  const tgt = db.prepare('SELECT role FROM users WHERE id=?').get(id);
+  if (tgt && !canManageRole(req, tgt.role)) return fail(res, 403, 'ليست لديك صلاحية');
   const r = db.prepare('DELETE FROM users WHERE id=?').run(id);
   if (!r.changes) return fail(res, 404, 'المستخدم غير موجود');
   destroyUserSessions(id);
@@ -2020,7 +2028,7 @@ app.get('/api/network-info', requireAuth, (req, res) => {
 // التعديل يظل حصراً للمدير أدناه. مدير المصروفات يرى الإعدادات العامة فقط بلا واتساب.
 app.get('/api/settings', requireAuth, (req, res) => {
   const rows = db.prepare('SELECT key, value FROM settings').all();
-  const isExpenses = req.session.user.role === 'expenses_manager';
+  const isExpenses = !WHATSAPP_ROLES.includes(req.session.user.role); // بلا واتساب: مصروفات/عمليات
   const settings = Object.fromEntries(rows
     .filter((r) => !isExpenses || !r.key.startsWith('whatsapp_'))
     .map((r) => [r.key, r.value]));

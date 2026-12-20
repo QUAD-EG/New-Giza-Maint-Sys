@@ -293,7 +293,7 @@ function statusLabel(s) { return STATUS_LABEL[s] || s || '-'; }
 function statusBadge(s) { return '<span class="badge ' + h(s) + '">' + h(statusLabel(s)) + '</span>'; }
 function roleLabel(r) {
   return ({ manager: 'مدير صيانة', technician: 'فني', supervisor: 'مشرف فني', requester: 'مقدم طلب',
-    expenses_manager: 'إدارة المصروفات' })[r] || r || '-';
+    expenses_manager: 'إدارة المصروفات', ops_manager: 'مدير العمليات', ops_supervisor: 'مشرف العمليات' })[r] || r || '-';
 }
 const STATUS_FILTERS = [
   ['all', 'كل الحالات'], ['new', 'الجديدة'], ['awaiting_part', 'بانتظار قطعة'],
@@ -331,7 +331,9 @@ async function render() {
     supervisor: ['tickets', 'ticket', 'inventory', 'purchases', 'settings', 'profile'],
     requester: ['my-tickets', 'new-request', 'settings', 'profile'],
     // E1: دور إدارة المصروفات — صفحتان فقط، وأي ?page= أخرى تُرَدّ لأول صفحة مسموحة
-    expenses_manager: ['expenses', 'settings', 'profile']
+    expenses_manager: ['expenses', 'settings', 'profile'],
+    ops_manager: ['dashboard', 'tickets', 'ticket', 'new-request', 'stats', 'purchases', 'equipment', 'branches', 'users', 'settings', 'profile'],
+    ops_supervisor: ['dashboard', 'tickets', 'ticket', 'new-request', 'users', 'settings', 'profile']
   }[me.role] || [];
   const target = allowed.includes(page) ? page : (allowed[0] || 'my-tickets');
   if (target !== page) {
@@ -474,6 +476,16 @@ function menuFor(role) {
     ['tickets', '🎫', 'البلاغات'], ['inventory', '🏭', 'مخزن الصيانة'], ['purchases', '🛒', 'طلبات الشراء'],
     ['settings', '⚙️', 'الإعدادات']
   ];
+  // قائمة مدير العمليات ومشرف العمليات: قراءة فقط + بلاغ جديد (المستخدمون لمدير العمليات فقط)
+  if (role === 'ops_manager' || role === 'ops_supervisor') {
+    const opsItems = [
+      ['dashboard', '📊', 'لوحة التحكم'], ['tickets', '🎫', 'البلاغات'], ['new-request', '➕', 'بلاغ جديد']
+    ];
+    if (role === 'ops_manager') opsItems.push(['stats', '📈', 'الإحصائيات'], ['purchases', '🛒', 'طلبات الشراء'], ['equipment', '🖨️', 'المعدات'], ['branches', '🏬', 'الفروع'], ['users', '👥', 'المستخدمون']);
+    else opsItems.push(['users', '👥', 'المستخدمون']);
+    opsItems.push(['settings', '⚙️', 'الإعدادات']);
+    return opsItems;
+  }
   // E1: قائمة إدارة المصروفات = حاجتان فقط — لا بلاغات/مخزن/مشتريات/إحصائيات/معدات/فروع/مستخدمين
   if (role === 'expenses_manager') return [
     ['expenses', '📄', 'ملف الجرد المعتمد'], ['settings', '⚙️', 'الإعدادات']
@@ -570,7 +582,7 @@ async function renderPublicNew(seq) {
     ? '<div class="hint">الفرع الأصلي محذوف — اختر الفرع</div>'
     : '<div class="hint">معدة عامة — اختر الفرع</div>');
   const branchField = '<div class="field"><label>الفرع *</label><select name="branch_id" id="pubBranch" required><option value="">اختر الفرع</option></select>' + branchHint + '</div>';
-  const homePage = me.role === 'manager' ? 'dashboard' : (me.role === 'requester' ? 'my-tickets' : 'tickets');
+  const homePage = (me.role === 'manager' || me.role === 'ops_manager' || me.role === 'ops_supervisor') ? 'dashboard' : (me.role === 'requester' ? 'my-tickets' : 'tickets');
   const lockedSummary = equipment
     ? '<div class="grid cols-2" style="margin-bottom:10px">' +
         (needsBranch ? '' : '<div class="field"><label>الفرع (محدد تلقائياً من QR)</label><div class="readonly-code">' + h(equipment.branch_name) + '</div></div>') +
@@ -747,7 +759,7 @@ async function renderDashboard(seq) {
     '<td><span class="badge ' + (p.status === 'pending' ? 'awaiting_part' : 'confirmed') + '">' +
     h(p.status === 'pending' ? 'بانتظار الموافقة' : 'موافقة عليه') + '</span></td>' +
     '<td>' + h(p.branch_name || '-') + '</td><td dir="ltr">' + h(p.ticket_code || '-') + '</td></tr>').join('');
-  inner += '<div class="card" style="margin-top:18px"><div class="row"><h3 style="margin:0">🛒 المطلوب شرائها</h3>' +
+  if (me.role !== 'ops_supervisor') inner += '<div class="card" style="margin-top:18px"><div class="row"><h3 style="margin:0">🛒 المطلوب شرائها</h3>' +
     '<span class="spacer"></span><span class="muted">' + (d.purchasePending || []).length + ' طلب</span>' +
     '<a class="btn ghost small" data-nav href="' + href('/?page=purchases') + '">فتح طلبات الشراء</a></div>' +
     '<div class="table-wrap"><table><thead><tr>' +
@@ -802,7 +814,7 @@ async function renderTickets(seq) {
   if (seq !== renderSeq) return;
   branchCache = bd.branches;
   const canManage = ['manager', 'technician', 'supervisor'].includes(me.role);
-  const filters = STATUS_FILTERS.filter(([k]) => !['technician', 'supervisor'].includes(me.role) || !['confirmed', 'false_alarm'].includes(k));
+  const filters = STATUS_FILTERS.filter(([k]) => !['technician', 'supervisor', 'ops_manager', 'ops_supervisor'].includes(me.role) || !['confirmed', 'false_alarm'].includes(k));
   const options = (arr, selected) => arr.map(([v, l]) => '<option value="' + h(v) + '"' + (String(v) === String(selected) ? ' selected' : '') + '>' + h(l) + '</option>').join('');
   const months = [['all', 'كل الشهور']].concat(AR_MONTHS.map((m, i) => [i + 1, m]));
   const years = [['all', 'كل السنوات'], [new Date().getFullYear(), new Date().getFullYear()], [new Date().getFullYear() - 1, new Date().getFullYear() - 1]];
@@ -1389,12 +1401,13 @@ function printInventorySheet(items) {
 async function renderBranches(seq) {
   const d = await api('/api/branches');
   if (seq !== renderSeq) return;
+  const ro = me.role === 'ops_manager';
   const inner = '<div class="card"><div class="row"><h3 style="margin:0">الفروع</h3><span class="spacer"></span>' +
-    '<button class="btn" data-act="branch-add">➕ إضافة فرع</button></div></div>' +
-    '<div class="card"><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الكود</th><th>العنوان</th><th>عدد المعدات</th><th>إجراءات</th></tr></thead><tbody>' +
+    (ro ? '' : '<button class="btn" data-act="branch-add">➕ إضافة فرع</button>') + '</div></div>' +
+    '<div class="card"><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الكود</th><th>العنوان</th><th>عدد المعدات</th>' + (ro ? '' : '<th>إجراءات</th>') + '</tr></thead><tbody>' +
     d.branches.map((b) => '<tr><td>' + h(b.name) + '</td><td dir="ltr">' + h(b.code || '-') + '</td><td>' + h(b.address || '-') + '</td>' +
-      '<td>' + b.equipment_count + '</td><td><button class="btn ghost small" data-act="branch-edit" data-id="' + b.id + '">✏️ تعديل</button> ' +
-      '<button class="btn red small" data-act="branch-del" data-id="' + b.id + '">🗑️ حذف</button></td></tr>').join('') +
+      '<td>' + b.equipment_count + '</td>' + (ro ? '' : '<td><button class="btn ghost small" data-act="branch-edit" data-id="' + b.id + '">✏️ تعديل</button> ' +
+      '<button class="btn red small" data-act="branch-del" data-id="' + b.id + '">🗑️ حذف</button></td>') + '</tr>').join('') +
     '</tbody></table></div></div>';
   shell('branches', '🏬 الفروع', inner);
 }
@@ -1418,25 +1431,26 @@ async function renderEquipment(seq) {
   ]);
   if (seq !== renderSeq) return;
   branchCache = bd.branches; equipmentCache = d.equipment;
+  const ro = me.role === 'ops_manager';
   const inner = '<div class="card"><div class="row inv-toolbar" style="flex-wrap:wrap;gap:8px;align-items:center">' +
     '<select data-filter="eq-branch" style="width:auto">' +
     [['all', 'كل الفروع'], ['general', 'عام'], ['na', 'N/A (فرع محذوف)']].concat(bd.branches.map((b) => [b.id, b.name]))
       .map(([v, l]) => '<option value="' + v + '"' + (String(branch) === String(v) ? ' selected' : '') + '>' + h(l) + '</option>').join('') +
     '</select><span class="spacer"></span>' +
-    '<div class="inv-toolbar-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+    (ro ? '' : '<div class="inv-toolbar-actions" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
     // زرار طباعة كل باركودات الفرع — يظهر فقط عند اختيار فرع محدد (مش «كل الفروع»)
     (branch !== 'all' ? '<button class="btn ghost small" data-act="eq-print-all">' + ico('🖨️', 'طباعة كل باركودات الفرع') + '</button>' : '') +
     '<button class="btn ghost small" data-act="eq-export">' + ico('📥', 'تنزيل شيت إكسيل') + '</button>' +
     '<button class="btn ghost small" data-act="bulk">' + ico('🧾', 'الإدخال الجماعي') + '</button>' +
-    '<button class="btn" data-act="eq-add">' + ico('➕', 'إضافة معدة') + '</button></div></div></div>' +
-    '<div class="card"><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الفرع</th><th>الموديل</th><th>كود الأصل</th><th>الموقع</th><th>إجراءات</th></tr></thead><tbody>' +
+    '<button class="btn" data-act="eq-add">' + ico('➕', 'إضافة معدة') + '</button></div>') + '</div></div>' +
+    '<div class="card"><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>الفرع</th><th>الموديل</th><th>كود الأصل</th><th>الموقع</th>' + (ro ? '' : '<th>إجراءات</th>') + '</tr></thead><tbody>' +
     (d.equipment.length ? d.equipment.map((e) => '<tr><td>' + h(e.name) + '</td><td>' + h(e.branch_name) + '</td>' +
       '<td>' + h(e.model || '-') + '</td><td dir="ltr">' + h(e.asset_code || '-') + '</td><td>' + h(e.location || '-') + '</td>' +
-      '<td><button class="btn ghost small" data-act="qr" data-id="' + e.id + '">🔳 QR</button> ' +
+      (ro ? '' : '<td><button class="btn ghost small" data-act="qr" data-id="' + e.id + '">🔳 QR</button> ' +
       '<button class="btn ghost small" data-act="label" data-id="' + e.id + '">🖨️ ملصق</button> ' +
       '<button class="btn ghost small" data-act="eq-edit" data-id="' + e.id + '" aria-label="تعديل المعدة" title="تعديل المعدة">' + ico('✏️', '') + '</button> ' +
-      '<button class="btn red small" data-act="eq-del" data-id="' + e.id + '" aria-label="حذف المعدة" title="حذف المعدة">' + ico('🗑️', '') + '</button></td></tr>').join('')
-      : '<tr><td colspan="6" class="muted">لا توجد معدات</td></tr>') +
+      '<button class="btn red small" data-act="eq-del" data-id="' + e.id + '" aria-label="حذف المعدة" title="حذف المعدة">' + ico('🗑️', '') + '</button></td>') + '</tr>').join('')
+      : '<tr><td colspan="' + (ro ? 5 : 6) + '" class="muted">لا توجد معدات</td></tr>') +
     '</tbody></table></div></div>';
   shell('equipment', '🖨️ المعدات', inner);
 }
@@ -1560,7 +1574,8 @@ function userModal(u) {
     '<div class="field"><label>اسم المستخدم</label><input name="username" dir="ltr" required value="' + h(u.username || '') + '"></div>' +
     '<div class="field"><label>الرقم السري ' + (u.id ? '(اتركه فارغاً للاحتفاظ به)' : '') + '</label><input name="pin" type="password" ' + (u.id ? '' : 'required') + '></div>' +
     '<div class="field"><label>الدور</label><select name="role">' +
-    ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager'].map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>').join('') + '</select></div>' +
+    (me.role === 'ops_supervisor' ? ['requester'] : me.role === 'ops_manager' ? ['ops_manager', 'ops_supervisor', 'requester', 'expenses_manager']
+      : ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager', 'ops_manager', 'ops_supervisor']).map((r) => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>').join('') + '</select></div>' +
     '<div class="field"><label>الفرع</label><select name="branch_id"><option value="">عام</option>' +
     branchCache.map((b) => '<option value="' + b.id + '"' + (String(u.branch_id) === String(b.id) ? ' selected' : '') + '>' + h(b.name) + '</option>').join('') + '</select></div>' +
     '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" style="width:auto"' + (u.active === undefined || u.active ? ' checked' : '') + '> نشط</label>' +
@@ -1831,7 +1846,7 @@ async function renderSettings(seq) {
   // E2: إدارة المصروفات لا يرى إلا تغيير الرقم السري.
   // كارت الواتساب مخفي بالكامل، وكذلك زر «تفعيل إشعارات الجهاز» (جزء من الربط ويمنعه السيرفر 403).
   // لا يُستدعى /api/whatsapp/status ولا /api/network-info لهذا الدور.
-  if (me.role === 'expenses_manager') {
+  if (me.role !== 'manager') {
     const inner = '<div class="card"><h3>الأمان — الرقم السري</h3><p>غيّر رقمك السري بشكل دوري (6 أحرف على الأقل). يُطلب الرقم الحالي لتأكيد التغيير.</p>' +
       '<button class="btn ghost small" data-act="change-pin">🔑 تغيير الرقم السري</button></div>';
     shell('settings', '⚙️ الإعدادات', inner);
@@ -2186,7 +2201,7 @@ async function handleAction(act, el) {
     case 'back': {
       // آمن ومخصص لصفحة «بلاغ جديد»: رجوع للتاريخ السابق إن وُجد، وإلا للرئيسية حسب الدور
       const role = me && me.role;
-      const homePage = role === 'manager' ? 'dashboard'
+      const homePage = (role === 'manager' || role === 'ops_manager' || role === 'ops_supervisor') ? 'dashboard'
         : (role === 'technician' || role === 'requester') ? 'my-tickets'
         : role === 'supervisor' ? 'tickets'
         : role === 'expenses_manager' ? 'expenses' : '';

@@ -3,3 +3,8 @@ data/
 .env
 *.log
 .DS_Store
+backups/
+*.db
+*.db-*
+*.sql
+!src/cloudflare/schema.sql

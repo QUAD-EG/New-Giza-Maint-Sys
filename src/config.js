@@ -39,6 +39,8 @@ const ROLE_DEFAULT_GROUPS = {
   supervisor: 'جروب صيانه الجولف 🛠️🧰',
   requester: '🆘️ Maintenance',
   expenses_manager: null, // ليس له واتساب أصلاً — لا كارت ولا مجموعة
+  ops_manager: null,
+  ops_supervisor: null,
 };
 
 function defaultGroupForRole(role) {
@@ -64,7 +66,7 @@ const config = {
   host: String(process.env.HOST || '').trim() || '0.0.0.0',
   https,
   // الأدوار المعتمدة — القيد الفعلي (CHECK) في src/db.js؛ تُستخدم هنا ولتحقق API المستخدمين
-  roles: ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager'],
+  roles: ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager', 'ops_manager', 'ops_supervisor'],
   expensesManagerRole: 'expenses_manager',
   sessionSecret,
   // S7: الكوOKIE آمنة فقط عند HTTPS (أو عند ضبط COOKIE_SECURE صراحة) حتى لا تنكسر التجربة المحلية

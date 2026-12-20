@@ -10,7 +10,7 @@ db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
 // الأدوار المعتمدة في جدول المستخدمين — أي إضافة لدور جديد تُحدَّث هنا وفي src/config.js / src/server.js
-const USER_ROLE_CHECK = "CHECK(role IN ('manager','technician','supervisor','requester','expenses_manager'))";
+const USER_ROLE_CHECK = "CHECK(role IN ('manager','technician','supervisor','requester','expenses_manager','ops_manager','ops_supervisor'))";
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS branches (
@@ -184,7 +184,7 @@ CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(use
 // ترقية جدول المستخدمين: إضافة دور "مشرف فني" ثم دور "إدارة المصروفات"
 try {
   const sql = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get()?.sql || '';
-  if (!sql.includes("'expenses_manager'")) {
+  if (!sql.includes("'ops_manager'")) {
     db.pragma('foreign_keys = OFF');
     db.exec('BEGIN');
     db.exec(`

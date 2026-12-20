@@ -130,7 +130,7 @@ function getSession(userId, role) {
     try { s.queue = normalizeQueue(JSON.parse(fs.readFileSync(s.queueFile, 'utf8'))); } catch (_) {}
     sessions.set(key, s);
   }
-  if (role && config.roles.includes(role) && role !== config.expensesManagerRole) s.role = role;
+  if (role && config.roles.includes(role) && config.defaultGroupForRole(role) !== null) s.role = role;
   return s;
 }
 
@@ -507,7 +507,7 @@ function notifyInner(ticketId, kind, part, recipients) {
   if (!t) return Promise.resolve(false);
   const text = kind === 'purchase' ? buildPurchaseMessage(t, part || {}) : buildMessage(t, kind);
   const list = (Array.isArray(recipients) ? recipients : [])
-    .filter((r) => r && uid(r.id) && config.roles.includes(r.role) && r.role !== config.expensesManagerRole);
+    .filter((r) => r && uid(r.id) && r.role === 'manager' && config.defaultGroupForRole(r.role) !== null);
   if (!list.length) return Promise.resolve(false);
   return Promise.all(list.map((r) => deliver(getSession(r.id, r.role), text, r.role)))
     .then((results) => results.some(Boolean));
@@ -681,7 +681,7 @@ async function init() {
   let rows = [];
   try { rows = db.prepare('SELECT id, role FROM users WHERE active=1 ORDER BY id').all(); } catch (_) {}
   for (const r of rows) {
-    if (!config.roles.includes(r.role) || r.role === config.expensesManagerRole) continue;
+    if (r.role !== 'manager' || config.defaultGroupForRole(r.role) === null) continue;
     try { await initForUser(r.id, r.role); }
     catch (e) { log('تعذر تهيئة جلسة المستخدم ' + r.id + ': ' + e.message); }
   }

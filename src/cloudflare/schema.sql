@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
   name             TEXT NOT NULL,
   username         TEXT NOT NULL UNIQUE,
   pin_hash         TEXT NOT NULL,
-  role             TEXT NOT NULL CHECK(role IN ('manager','technician','supervisor','requester','expenses_manager')),
+  role             TEXT NOT NULL CHECK(role IN ('manager','technician','supervisor','requester','expenses_manager','ops_manager','ops_supervisor')),
   branch_id        INTEGER REFERENCES branches(id) ON DELETE SET NULL,
   full_name        TEXT,
   phone            TEXT,

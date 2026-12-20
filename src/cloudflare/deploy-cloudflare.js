@@ -238,7 +238,7 @@ function stageBuildDir(state) {
   const stageDir = path.join(process.env.TEMP || os.tmpdir(), 'maint-cf-deploy');
   fs.mkdirSync(stageDir, { recursive: true });
 
-  for (const f of ['worker.mjs', 'helpers.js', 'github-backup.js', 'schema.sql']) {
+  for (const f of ['worker.mjs', 'helpers.js', 'github-backup.js', 'gdrive-backup.js', 'schema.sql']) {
     fs.copyFileSync(path.join(__dirname, f), path.join(stageDir, f));
   }
 

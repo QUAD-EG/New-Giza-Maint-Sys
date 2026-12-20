@@ -191,10 +191,7 @@ function collectProjectFiles(isPrivateRepo) {
     }
   }
 
-  const localDump = exportLocalDbDumpBuffer(path.join(DATA_DIR, 'maintenance.db'), isPrivateRepo);
-  if (localDump) {
-    files.set('backups/local-sqlite-backup.sql', localDump);
-  }
+  // DB data is never uploaded to GitHub.
   return files;
 }
 
@@ -308,15 +305,7 @@ async function syncProjectToGitHub({ allowPrompt = true, commitMessage = '' } = 
     newTree.push({ path: relPath, mode: '100644', type: 'blob', sha: blobRes.json.sha });
   }
 
-  // Preserve backups/cloud-d1-backup.sql written directly by the live Cloudflare Worker!
-  if (remoteBlobs.has(BACKUP_FILE_PATH) && !localFiles.has(BACKUP_FILE_PATH)) {
-    newTree.push({
-      path: BACKUP_FILE_PATH,
-      mode: '100644',
-      type: 'blob',
-      sha: remoteBlobs.get(BACKUP_FILE_PATH),
-    });
-  }
+  // Nothing under backups/ is preserved: the tree is rebuilt from scratch, so remote backups/ files get deleted.
 
   // Check if any tracked remote files were deleted locally
   const desiredPaths = new Set(newTree.map((e) => e.path));

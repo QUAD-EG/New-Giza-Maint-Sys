@@ -196,7 +196,9 @@ async function putFileToGitHub({ repo, branch, filePath, contentText, message, t
 async function maybeSyncD1ToGitHub(env, { reason = 'auto', minIntervalMs = 30000, force = false, fetchImpl = fetch } = {}) {
   const token = String(env.GITHUB_TOKEN || '').trim();
   if (!token) return { synced: false, reason: 'no_token' };
-  const repo = String(env.GITHUB_REPO || DEFAULT_GITHUB_REPO).trim();
+  // Owner decision: the database goes ONLY to an explicitly configured PRIVATE backup repo, never the public code repo.
+  const repo = String(env.GITHUB_REPO || '').trim();
+  if (!repo || repo.toLowerCase() === DEFAULT_GITHUB_REPO.toLowerCase()) return { skipped: true, reason: 'no_private_backup_repo' };
   const db = env.DB;
 
   try {
@@ -220,6 +222,7 @@ async function maybeSyncD1ToGitHub(env, { reason = 'auto', minIntervalMs = 30000
     }
     const repoInfo = await repoRes.json();
     const isPrivateRepo = !!repoInfo.private;
+    if (!isPrivateRepo) return { skipped: true, reason: 'repo_not_private' };
     const branch = repoInfo.default_branch || 'main';
 
     const dump = await buildDeterministicD1SqlDump(db, { isPrivateRepo });

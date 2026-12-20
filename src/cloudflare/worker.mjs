@@ -4,6 +4,7 @@
 import nodeCrypto from 'node:crypto';
 import helpers from './helpers.js';
 import ghBackup from './github-backup.js';
+import gdBackup from './gdrive-backup.js';
 
 const { DEFAULT_GITHUB_REPO, maybeSyncD1ToGitHub } = ghBackup;
 
@@ -21,8 +22,12 @@ const {
   sendWebPush,
 } = helpers;
 
-const ROLES = ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager'];
-const WHATSAPP_ROLES = ['manager', 'technician', 'supervisor', 'requester'];
+const ROLES = ['manager', 'technician', 'supervisor', 'requester', 'expenses_manager', 'ops_manager', 'ops_supervisor'];
+const WHATSAPP_ROLES = ['manager'];
+// ops_manager manages these roles only; ops_supervisor manages requesters only; manager manages all
+const OPS_MANAGEABLE_ROLES = ['ops_manager', 'ops_supervisor', 'requester', 'expenses_manager'];
+const canManageRole = (user, role) => user.role === 'manager'
+  || (user.role === 'ops_supervisor' ? role === 'requester' : OPS_MANAGEABLE_ROLES.includes(role));
 const INVENTORY_UNITS = ['عدد', 'كيلو', 'علبة', 'كرتونة'];
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -32,6 +37,8 @@ const ROLE_DEFAULT_GROUPS = {
   supervisor: 'جروب صيانه الجولف 🛠️🧰',
   requester: '🆘️ Maintenance',
   expenses_manager: null,
+  ops_manager: null,
+  ops_supervisor: null,
 };
 
 function defaultGroupForRole(role) {
@@ -186,10 +193,60 @@ function isLanOrLocalUrl(raw) {
   }
 }
 
+// Rebuild users with the new role CHECK (mirrors migrate-ops-roles.sql); child data saved/restored because DROP fires FK actions.
+const USERS_OPS_ROLES_MIGRATION = [
+  `PRAGMA defer_foreign_keys = on`,
+  `DROP TABLE IF EXISTS users_new`,
+  `DROP TABLE IF EXISTS _mig_tickets`,
+  `DROP TABLE IF EXISTS _mig_notifications`,
+  `DROP TABLE IF EXISTS _mig_push`,
+  `CREATE TABLE users_new (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  name             TEXT NOT NULL,
+  username         TEXT NOT NULL UNIQUE,
+  pin_hash         TEXT NOT NULL,
+  role             TEXT NOT NULL CHECK(role IN ('manager','technician','supervisor','requester','expenses_manager','ops_manager','ops_supervisor')),
+  branch_id        INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+  full_name        TEXT,
+  phone            TEXT,
+  job_title        TEXT,
+  profile_complete INTEGER NOT NULL DEFAULT 0,
+  active           INTEGER NOT NULL DEFAULT 1,
+  created_at       TEXT NOT NULL DEFAULT (datetime('now'))
+)`,
+  `INSERT INTO users_new (id, name, username, pin_hash, role, branch_id, full_name, phone, job_title, profile_complete, active, created_at)
+  SELECT id, name, username, pin_hash, role, branch_id, full_name, phone, job_title, profile_complete, active, created_at FROM users`,
+  `CREATE TABLE _mig_tickets AS SELECT id, assigned_to, requester_user_id FROM tickets WHERE assigned_to IS NOT NULL OR requester_user_id IS NOT NULL`,
+  `CREATE TABLE _mig_notifications AS SELECT * FROM notifications`,
+  `CREATE TABLE _mig_push AS SELECT * FROM push_subscriptions`,
+  `DROP TABLE users`,
+  `ALTER TABLE users_new RENAME TO users`,
+  `UPDATE tickets SET
+  assigned_to = (SELECT m.assigned_to FROM _mig_tickets m WHERE m.id = tickets.id),
+  requester_user_id = (SELECT m.requester_user_id FROM _mig_tickets m WHERE m.id = tickets.id)
+  WHERE id IN (SELECT id FROM _mig_tickets)`,
+  `INSERT OR REPLACE INTO notifications SELECT * FROM _mig_notifications`,
+  `INSERT OR REPLACE INTO push_subscriptions SELECT * FROM _mig_push`,
+  `DROP TABLE _mig_tickets`,
+  `DROP TABLE _mig_notifications`,
+  `DROP TABLE _mig_push`,
+];
+
+async function migrateUsersOpsRoles(db) {
+  const row = await db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").first();
+  if (!row || !row.sql || String(row.sql).includes("'ops_manager'")) return;
+  try {
+    await db.batch(USERS_OPS_ROLES_MIGRATION.map((s) => db.prepare(s)));
+  } catch (e) {
+    console.error('users ops-roles migration failed:', e && e.message);
+  }
+}
+
 let bootChecked = false;
 async function ensureBootstrapped(env, origin) {
   const db = env.DB;
   if (!bootChecked) {
+    await migrateUsersOpsRoles(db);
     const countRow = await db.prepare('SELECT COUNT(*) AS n FROM users').first();
     const count = Number(countRow && countRow.n) || 0;
     if (count === 0) {
@@ -942,7 +999,7 @@ async function handleApi(request, env, ctx, reqUrl) {
 
   /* ---------- Dashboard & Maintenance OEE Stats ---------- */
   if (method === 'GET' && pathname === '/api/dashboard') {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     await autoConfirmStaleTickets(db);
     const byStatus = (await db.prepare(`
       SELECT CASE
@@ -960,7 +1017,7 @@ async function handleApi(request, env, ctx, reqUrl) {
       FROM tickets t JOIN branches b ON b.id=t.branch_id LEFT JOIN equipment e ON e.id=t.equipment_id
       ORDER BY t.id DESC LIMIT 6
     `).all()).results || [];
-    const purchasePending = (await db.prepare(`
+    const purchasePending = user.role === 'ops_supervisor' ? [] : (await db.prepare(`
       SELECT pr.id, pr.name, pr.qty, pr.status, pr.part_no,
              t.code AS ticket_code, COALESCE(b.name, 'مخزن') AS branch_name
       FROM purchase_requests pr
@@ -991,7 +1048,7 @@ async function handleApi(request, env, ctx, reqUrl) {
   }
 
   if (method === 'GET' && pathname === '/api/stats/maintenance') {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager'); if (deny) return deny;
     await autoConfirmStaleTickets(db);
     const plannedHours = Math.max(1, Number(await getSetting(db, 'oee_planned_hours', '15')) || 15);
     const daysPerMonth = Math.max(1, Number(await getSetting(db, 'oee_days_per_month', '30')) || 30);
@@ -1092,7 +1149,7 @@ async function handleApi(request, env, ctx, reqUrl) {
   };
 
   if (method === 'GET' && pathname === '/api/tickets') {
-    const deny = requireRole('manager', 'technician', 'supervisor'); if (deny) return deny;
+    const deny = requireRole('manager', 'technician', 'supervisor', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     await autoConfirmStaleTickets(db);
     const status = reqUrl.searchParams.get('status');
     const branch = reqUrl.searchParams.get('branch');
@@ -1100,12 +1157,12 @@ async function handleApi(request, env, ctx, reqUrl) {
     const month = reqUrl.searchParams.get('month');
     const year = reqUrl.searchParams.get('year');
 
-    if (['technician', 'supervisor'].includes(user.role) && ['confirmed', 'false_alarm'].includes(status)) {
+    if (['technician', 'supervisor', 'ops_manager', 'ops_supervisor'].includes(user.role) && ['confirmed', 'false_alarm'].includes(status)) {
       return jsonFail(403, 'غير مسموح لك بعرض هذه الحالة');
     }
     const where = [];
     const args = [];
-    if (['technician', 'supervisor'].includes(user.role)) where.push("t.status NOT IN ('confirmed','false_alarm')");
+    if (['technician', 'supervisor', 'ops_manager', 'ops_supervisor'].includes(user.role)) where.push("t.status NOT IN ('confirmed','false_alarm')");
     if (status === 'new') where.push("t.status IN ('new','assigned','in_progress')");
     else if (status === 'confirmed') where.push("t.status IN ('pending_confirmation','confirmed')");
     else if (status && status !== 'all') { where.push('t.status = ?'); args.push(status); }
@@ -1128,7 +1185,7 @@ async function handleApi(request, env, ctx, reqUrl) {
   }
 
   if (method === 'GET' && (m = /^\/api\/tickets\/(\d+)$/.exec(pathname))) {
-    const deny = requireRole('manager', 'technician', 'supervisor'); if (deny) return deny;
+    const deny = requireRole('manager', 'technician', 'supervisor', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     await autoConfirmStaleTickets(db);
     const t = await fullTicket(db, Number(m[1]), user.role === 'manager');
     if (!t) return jsonFail(404, 'الطلب غير موجود');
@@ -1367,7 +1424,7 @@ async function handleApi(request, env, ctx, reqUrl) {
 
   /* ---------- Purchase Requests ---------- */
   if (method === 'GET' && pathname === '/api/purchase-requests') {
-    const deny = requireRole('manager', 'supervisor'); if (deny) return deny;
+    const deny = requireRole('manager', 'supervisor', 'ops_manager'); if (deny) return deny;
     const status = reqUrl.searchParams.get('status') || 'all';
     const where = status !== 'all' ? 'WHERE pr.status = ?' : '';
     const args = status !== 'all' ? [status] : [];
@@ -1962,12 +2019,12 @@ async function handleApi(request, env, ctx, reqUrl) {
 
   /* ---------- Users ---------- */
   if (method === 'GET' && pathname === '/api/users') {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     const { results } = await db.prepare(`
       SELECT u.id, u.name, u.username, u.role, u.branch_id, u.active, b.name AS branch_name
       FROM users u LEFT JOIN branches b ON b.id=u.branch_id ORDER BY u.id
     `).all();
-    return jsonOk({ users: results || [] });
+    return jsonOk({ users: (results || []).filter((u) => canManageRole(user, u.role)) });
   }
 
   if (method === 'GET' && pathname === '/api/users/assignable') {
@@ -1981,9 +2038,10 @@ async function handleApi(request, env, ctx, reqUrl) {
   }
 
   if (method === 'POST' && pathname === '/api/users') {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     const b = await readJson();
     if (!b?.name || !b?.username || !b?.pin || !b?.role) return jsonFail(400, 'كل الحقول مطلوبة');
+    if (!canManageRole(user, b.role)) return jsonFail(403, 'ليست لديك صلاحية');
     const pv = validPinValue(b.pin, env);
     if (!pv.ok) return jsonFail(400, pv.error);
     if (!ROLES.includes(b.role)) return jsonFail(400, 'دور غير صالح');
@@ -2005,14 +2063,15 @@ async function handleApi(request, env, ctx, reqUrl) {
   }
 
   if (method === 'PUT' && (m = /^\/api\/users\/(\d+)$/.exec(pathname))) {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     const id = Number(m[1]);
     const target = await db.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
     if (!target) return jsonFail(404, 'المستخدم غير موجود');
     const b = await readJson();
     const role = b.role === undefined ? target.role : b.role;
     const active = b.active === undefined ? target.active : (b.active ? 1 : 0);
-    if (id === user.id && (role !== 'manager' || !active)) {
+    if (!canManageRole(user, target.role) || !canManageRole(user, role)) return jsonFail(403, 'ليست لديك صلاحية');
+    if (id === user.id && (role !== user.role || !active)) {
       return jsonFail(400, 'لا يمكنك تخفيض دورك أو تعطيل حسابك');
     }
     if (!ROLES.includes(role)) return jsonFail(400, 'دور غير صالح');
@@ -2039,10 +2098,12 @@ async function handleApi(request, env, ctx, reqUrl) {
   }
 
   if (method === 'DELETE' && (m = /^\/api\/users\/(\d+)$/.exec(pathname))) {
-    const deny = requireRole('manager'); if (deny) return deny;
+    const deny = requireRole('manager', 'ops_manager', 'ops_supervisor'); if (deny) return deny;
     const id = Number(m[1]);
     if (!Number.isInteger(id) || id <= 0) return jsonFail(400, 'معرف المستخدم غير صالح');
     if (id === user.id) return jsonFail(400, 'لا يمكنك حذف نفسك');
+    const tgt = await db.prepare('SELECT role FROM users WHERE id=?').bind(id).first();
+    if (tgt && !canManageRole(user, tgt.role)) return jsonFail(403, 'ليست لديك صلاحية');
     const r = await db.prepare('DELETE FROM users WHERE id=?').bind(id).run();
     if (!Number(r.meta?.changes)) return jsonFail(404, 'المستخدم غير موجود');
     await destroyUserSessions(db, id);
@@ -2064,7 +2125,7 @@ async function handleApi(request, env, ctx, reqUrl) {
   if (method === 'GET' && pathname === '/api/settings') {
     const deny = requireAuth(); if (deny) return deny;
     const { results } = await db.prepare('SELECT key, value FROM settings').all();
-    const isExpenses = user.role === 'expenses_manager';
+    const isExpenses = !WHATSAPP_ROLES.includes(user.role); // no WhatsApp: expenses/ops
     const settings = Object.fromEntries(
       (results || [])
         .filter((r) => !String(r.key || '').startsWith('github_'))
@@ -2255,6 +2316,7 @@ export default {
     const task = (async () => {
       const confirmed = await autoConfirmStaleTickets(env.DB);
       await env.DB.prepare('DELETE FROM sessions WHERE expires <= ?').bind(Date.now()).run();
+      try { await gdBackup.maybeBackupD1ToDrive(env); } catch (_) {}
       if (!env.GITHUB_TOKEN) return;
       if (confirmed > 0) await markGithubPending(env.DB);
       const pendingRow = await env.DB.prepare("SELECT value FROM settings WHERE key = 'github_pending'").first();

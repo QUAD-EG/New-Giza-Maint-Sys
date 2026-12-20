@@ -276,6 +276,64 @@ console.log('  ✓ Full ticket state machine, purchase request .xlsx, confirmati
 }
 console.log('  ✓ Expenses Manager role isolation, Excel exports, and 4h Cron auto-confirm pass');
 
+// 6b. Ops roles (ops_manager / ops_supervisor) + WhatsApp manager-only
+{
+  const login = async (u, pin) => { const r = await req('POST', '/api/auth/login', { body: { username: u, pin }, useCookie: false }); assert.equal(r.status, 200); };
+  await login('admin', 'Admin@2026');
+  for (const [name, username, role] of [['مدير عمليات', 'opsm', 'ops_manager'], ['مشرف عمليات', 'opss', 'ops_supervisor'], ['طالب', 'rq1', 'requester']]) {
+    const r = await (await req('POST', '/api/users', { body: { name, username, pin: '888888', role } })).json();
+    assert.equal(r.ok, true, 'manager creates ' + role);
+  }
+  const wa = await req('GET', '/api/whatsapp/status');
+  assert.equal(wa.status, 200, 'manager keeps WhatsApp');
+
+  await login('opss', '888888');
+  assert.equal((await req('GET', '/api/dashboard')).status, 200);
+  assert.equal((await (await req('GET', '/api/dashboard')).json()).purchasePending.length, 0);
+  assert.equal((await req('GET', '/api/tickets')).status, 200);
+  assert.equal((await req('GET', '/api/stats/maintenance')).status, 403, 'ops_supervisor has no stats');
+  assert.equal((await req('GET', '/api/purchase-requests')).status, 403, 'ops_supervisor has no purchases');
+  const sUsers = (await (await req('GET', '/api/users')).json()).users;
+  assert.ok(sUsers.length >= 1 && sUsers.every((u) => u.role === 'requester'), 'ops_supervisor sees requesters only');
+  assert.equal((await req('POST', '/api/users', { body: { name: 'x', username: 'bad1', pin: '888888', role: 'ops_manager' } })).status, 403);
+  assert.equal((await req('POST', '/api/users', { body: { name: 'طالب٢', username: 'rq2', pin: '888888', role: 'requester' } })).status, 200);
+  assert.equal((await req('GET', '/api/whatsapp/status')).status, 403, 'ops has no WhatsApp');
+  const sSet = (await (await req('GET', '/api/settings')).json());
+  assert.ok(!Object.keys(sSet.settings).some((k) => k.startsWith('whatsapp_')) && !sSet.whatsapp, 'whatsapp settings hidden from ops');
+
+  await login('opsm', '888888');
+  assert.equal((await req('GET', '/api/stats/maintenance')).status, 200);
+  assert.equal((await req('GET', '/api/purchase-requests')).status, 200);
+  assert.equal((await req('GET', '/api/branches')).status, 200);
+  assert.equal((await req('POST', '/api/branches', { body: { name: 'z' } })).status, 403, 'branches write is manager-only');
+  const mUsers = (await (await req('GET', '/api/users')).json()).users;
+  assert.ok(mUsers.length && mUsers.every((u) => ['ops_manager', 'ops_supervisor', 'requester', 'expenses_manager'].includes(u.role)));
+  const me = db._sqlite.prepare("SELECT id FROM users WHERE username='opsm'").get().id;
+  assert.equal((await req('PUT', '/api/users/' + me, { body: { role: 'requester' } })).status, 400, 'self-demotion blocked');
+  const mgrId = db._sqlite.prepare("SELECT id FROM users WHERE username='admin'").get().id;
+  assert.equal((await req('DELETE', '/api/users/' + mgrId)).status, 403, 'ops_manager cannot delete manager');
+
+  // migration: old CHECK -> rebuilt with ops roles, rows/ids/child data preserved
+  const { DatabaseSync: DS } = await import('node:sqlite');
+  const old = new DS(':memory:');
+  old.exec('PRAGMA foreign_keys = ON');
+  old.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8').replace(",'ops_manager','ops_supervisor'", ''));
+  old.exec("INSERT INTO users (id,name,username,pin_hash,role) VALUES (5,'a','a','h','manager'),(9,'b','b','h','technician')");
+  old.exec("INSERT INTO notifications (user_id,title,body) VALUES (9,'t','b')");
+  old.exec("INSERT INTO branches (id,name) VALUES (1,'br'); INSERT INTO tickets (code,branch_id,requester_name,symptoms,assigned_to,confirm_token) VALUES ('T1',1,'r','s',9,'ct')");
+  const mdb = { prepare: (q) => new MockD1Statement(old, q), batch: async (st) => { old.exec('BEGIN'); try { for (const x of st) await x.run(); old.exec('COMMIT'); } catch (e) { old.exec('ROLLBACK'); throw e; } } };
+  const w2 = { ...env, DB: mdb };
+  await (await import('./worker.mjs?fresh=1')).default.fetch(new Request(ORIGIN + '/api/auth/me'), w2, {});
+  assert.ok(old.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql.includes("'ops_manager'"), 'users CHECK migrated');
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
+  assert.equal(old.prepare('SELECT assigned_to a FROM tickets').get().a, 9, 'ticket assignment preserved');
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM notifications').get().n, 1, 'notifications preserved');
+  old.exec("INSERT INTO users (name,username,pin_hash,role) VALUES ('o','o','h','ops_manager')");
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE \'_mig%\' OR name=\'users_new\'').get().n, 0, 'temp tables cleaned');
+  old.close();
+}
+console.log('  ✓ Ops roles permissions, WhatsApp manager-only, and users-role migration pass');
+
 // 7. GitHub 24/7 D1 Database Auto-Sync & Secret Redaction Tests
 {
   const ghBackup = (await import('./github-backup.js')).default;
@@ -303,10 +361,10 @@ console.log('  ✓ Expenses Manager role isolation, Excel exports, and 4h Cron a
   let putCalls = 0;
   const fakeFetch = async (url, opts = {}) => {
     const method = (opts.method || 'GET').toUpperCase();
-    if (url === 'https://api.github.com/repos/QUAD-EG/New-Giza-Maint-Sys' && method === 'GET') {
+    if (url === 'https://api.github.com/repos/QUAD-EG/test-private-backup' && method === 'GET') {
       return new Response(JSON.stringify({ private: true, default_branch: 'main' }), { status: 200 });
     }
-    if (url.startsWith('https://api.github.com/repos/QUAD-EG/New-Giza-Maint-Sys/contents/backups/cloud-d1-backup.sql')) {
+    if (url.startsWith('https://api.github.com/repos/QUAD-EG/test-private-backup/contents/backups/cloud-d1-backup.sql')) {
       if (method === 'GET') {
         if (!remoteFile) return new Response('Not Found', { status: 404 });
         return new Response(JSON.stringify({ sha: remoteFile.sha }), { status: 200 });
@@ -324,7 +382,15 @@ console.log('  ✓ Expenses Manager role isolation, Excel exports, and 4h Cron a
     return new Response('Unexpected URL: ' + url, { status: 500 });
   };
 
-  const ghEnv = { ...env, GITHUB_TOKEN: 'ghp_fake_unit_test_token', GITHUB_REPO: 'QUAD-EG/New-Giza-Maint-Sys' };
+  const ghEnv = { ...env, GITHUB_TOKEN: 'ghp_fake_unit_test_token', GITHUB_REPO: 'QUAD-EG/test-private-backup' };
+  const sNoToken = await ghBackup.maybeSyncD1ToGitHub({ ...env, GITHUB_TOKEN: '' }, { reason: 't', minIntervalMs: 0, fetchImpl: fakeFetch });
+  assert.deepEqual([sNoToken.synced, sNoToken.reason], [false, 'no_token']);
+  for (const repo of ['', 'QUAD-EG/New-Giza-Maint-Sys']) {
+    const sPub = await ghBackup.maybeSyncD1ToGitHub({ ...ghEnv, GITHUB_REPO: repo }, { reason: 't', minIntervalMs: 0, fetchImpl: fakeFetch });
+    assert.deepEqual([sPub.skipped, sPub.reason], [true, 'no_private_backup_repo']);
+  }
+  const sNotPriv = await ghBackup.maybeSyncD1ToGitHub(ghEnv, { reason: 't', minIntervalMs: 0, fetchImpl: async () => new Response(JSON.stringify({ private: false }), { status: 200 }) });
+  assert.deepEqual([sNotPriv.skipped, sNotPriv.reason], [true, 'repo_not_private']);
   const s1 = await ghBackup.maybeSyncD1ToGitHub(ghEnv, { reason: 'test-1', minIntervalMs: 0, fetchImpl: fakeFetch });
   assert.equal(s1.synced, true);
   assert.equal(putCalls, 1);
