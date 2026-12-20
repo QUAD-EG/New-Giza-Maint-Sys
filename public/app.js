@@ -634,6 +634,7 @@ async function renderPublicNew(seq) {
         '<p class="hint">سيصلك تنبيه عند تحديث حالته. احتفظ برابط التتبع:</p>' +
         '<p><a href="' + h(d.trackUrl) + '">🔗 رابط تتبع الطلب</a></p>' +
         '<p><a href="' + h(d.confirmUrl) + '">🔗 رابط تأكيد الصيانة</a></p>' +
+        (d.whatsappShareText ? '<p style="margin:12px 0"><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(d.whatsappShareText) + '">📲 إرسال البلاغ على واتساب بضغطة واحدة</a></p>' : '') +
         '<button class="btn ghost" data-nav href="' + href('/?page=my-tickets') + '">طلباتي</button>' +
         '</div></div></div>';
     } catch (err) {
@@ -1006,6 +1007,7 @@ async function renderNewRequest(seq) {
         (d.requesterKey ? '<div class="hint" style="margin-top:10px">مفتاح الطلبات (احتفظ به لتتبع كل طلباتك): <b dir="ltr">' + h(d.requesterKey) + '</b> ' +
           '<button class="btn ghost small" data-act="copy-key" data-key="' + h(d.requesterKey) + '">📋 نسخ</button></div>' : '') +
         '<p><a href="' + h(d.trackUrl) + '">🔗 تتبع الطلب</a> · <a href="' + h(d.confirmUrl) + '">🔗 تأكيد الصيانة</a></p>' +
+        (d.whatsappShareText ? '<p style="margin:12px 0"><a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(d.whatsappShareText) + '">📲 إرسال البلاغ على واتساب بضغطة واحدة</a></p>' : '') +
         '<button class="btn ghost" data-nav href="' + href('/?page=my-tickets') + '">طلباتي</button></div></div></div>';
     } catch (err2) { err.innerHTML = '<div class="alert err">' + h(err2.message) + '</div>'; }
   };
@@ -2287,7 +2289,9 @@ async function handleAction(act, el) {
     case 'notify-text': {
       const d = await api('/api/tickets/' + id + '/notify-text');
       modal('<h3>نص إشعار الواتساب</h3><textarea style="min-height:220px" dir="ltr">' + h(d.text) + '</textarea>' +
-        '<div class="actions"><button class="btn ghost" data-act="close-modal">إغلاق</button></div>');
+        '<div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<a class="btn green" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(d.text) + '">📲 فتح وإرسال في واتساب</a>' +
+        '<button class="btn ghost" data-act="close-modal">إغلاق</button></div>');
       return;
     }
     case 'close': return openCloseModal(id, el.dataset.branch);
